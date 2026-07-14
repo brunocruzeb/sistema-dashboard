@@ -1,3 +1,5 @@
+const mysql = require('mysql2');
+
 function criarClienteBanco({ mysqlApi, env = process.env } = {}) {
     if (!env.DB_USER || !env.DB_PASSWORD || !env.DB_NAME) {
         throw new Error('DB_USER, DB_PASSWORD e DB_NAME devem ser definidos no ambiente.');
@@ -31,6 +33,35 @@ function criarClienteBanco({ mysqlApi, env = process.env } = {}) {
     };
 }
 
+let clientePadrao = null;
+
+function obterClientePadrao() {
+    if (!clientePadrao) {
+        clientePadrao = criarClienteBanco({
+            mysqlApi: mysql,
+            env: process.env
+        });
+    }
+
+    return clientePadrao;
+}
+
+async function verificarConexao() {
+    await obterClientePadrao().verificarConexao();
+}
+
+async function encerrarConexoes() {
+    if (!clientePadrao) return;
+    const clienteAtual = clientePadrao;
+    clientePadrao = null;
+    await clienteAtual.encerrarConexoes();
+}
+
 module.exports = {
-    criarClienteBanco
+    criarClienteBanco,
+    get db() {
+        return obterClientePadrao().db;
+    },
+    verificarConexao,
+    encerrarConexoes
 };

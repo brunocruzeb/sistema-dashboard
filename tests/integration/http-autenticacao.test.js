@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const test = require('node:test');
 
-const { criarApp } = require('../src/app');
+const { criarApp } = require('../../src/app');
 
 function criarDbFake(usuarios) {
     const usuariosPorEmail = new Map(usuarios.map(usuario => [usuario.email, usuario]));

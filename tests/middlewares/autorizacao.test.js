@@ -4,7 +4,7 @@ const test = require('node:test');
 const {
     verificarAutenticacao,
     verificarAdmin
-} = require('../src/middlewares/autorizacao');
+} = require('../../src/middlewares/autorizacao');
 
 const respostaAcessoNegado = '<script>alert("Acesso Negado!"); window.location.href = "/dashboard";</script>';
 

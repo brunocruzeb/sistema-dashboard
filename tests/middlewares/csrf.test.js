@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const { garantirCsrfToken, verificarCsrf } = require('../src/middlewares/csrf');
+const { garantirCsrfToken, verificarCsrf } = require('../../src/middlewares/csrf');
 
 function criarResposta() {
     return {

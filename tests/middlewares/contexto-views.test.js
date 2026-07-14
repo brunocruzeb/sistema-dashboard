@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const { criarMiddlewareContextoViews } = require('../src/middlewares/contexto-views');
+const { criarMiddlewareContextoViews } = require('../../src/middlewares/contexto-views');
 
 const sqlConfiguracoes = 'SELECT nome_empresa, logo_url, descricao FROM configuracoes WHERE id = 1';
 const sqlUsuario = 'SELECT cargo_id, status FROM usuarios WHERE id = ?';

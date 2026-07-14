@@ -19,9 +19,11 @@ Trate o escopo implementado como a fonte de verdade. Não presuma que o sistema 
 
 # Arquivos críticos
 
-- `index.js`: concentra inicialização, middlewares, rotas, sessões, autorização, regras de negócio, SQL e envio de e-mails. Revise todos os fluxos impactados antes de alterá-lo.
-- `db.js`: configura o pool e contém dados sensíveis. Importá-lo inicia uma tentativa de conexão; não o execute inadvertidamente durante verificações.
-- `criar-adm.js`: cria tabelas, insere dados e cria um administrador. Não execute nem altere sem avaliar o schema real, compatibilidade e risco sobre dados existentes.
+- `src/server.js`: entrada mínima do processo; deve apenas iniciar o bootstrap.
+- `src/bootstrap.js`: compõe infraestrutura, e-mail, aplicação, abertura da porta e encerramento do processo.
+- `src/infrastructure/database.js`: configura o pool e seu ciclo explícito. Não chame a verificação de conexão em testes que não pretendam acessar banco.
+- `src/routes/`: deve declarar somente URLs, ordem dos middlewares e controllers.
+- `src/controllers/`: traduz requisições e respostas HTTP e coordena as dependências do fluxo; preserve contratos, SQL e regras existentes durante extrações.
 - `package.json` e `package-lock.json`: mantenha-os sincronizados quando uma mudança de dependência for expressamente necessária.
 - `views/partials/sidebar.ejs` e `views/partials/tabs.ejs`: contêm navegação e visibilidade baseada em cargos. Alterações visuais não substituem autorização no backend.
 - `views/gestao-usuarios.ejs` e `views/gestao-ativos.ejs`: iniciam operações administrativas sobre usuários e cargos; preserve validação e controle de acesso.
@@ -30,8 +32,8 @@ Trate o escopo implementado como a fonte de verdade. Não presuma que o sistema 
 # Banco de dados
 
 - Não conecte, consulte ou altere bancos compartilhados ou de produção sem autorização explícita.
-- Não execute `criar-adm.js` automaticamente. Exija revisão do SQL, confirmação do ambiente e backup antes de qualquer execução autorizada.
-- Não considere `criar-adm.js` uma representação garantida do schema real; confirme o schema vigente antes de mudar consultas ou estruturas.
+- O bootstrap legado de schema e administrador foi removido por não representar de forma confiável o banco real. Não o reintroduza como substituto de migrations.
+- Confirme o schema vigente antes de criar migrations ou mudar consultas e estruturas.
 - Mantenha consultas SQL parametrizadas com placeholders. Nunca concatene diretamente entradas do usuário.
 - Não altere nomes de tabelas, colunas, constraints, IDs de cargos ou registros fixos sem migration e plano de compatibilidade.
 - Prefira migrations versionadas, incrementais e reversíveis para mudanças futuras de schema.

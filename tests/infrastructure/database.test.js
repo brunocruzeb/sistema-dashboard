@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const { criarClienteBanco } = require('../src/services/banco');
+const { criarClienteBanco } = require('../../src/infrastructure/database');
 
 function criarMysqlFake({ erroConexao = null } = {}) {
     const chamadas = [];

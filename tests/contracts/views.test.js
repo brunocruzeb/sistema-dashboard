@@ -3,7 +3,7 @@ const path = require('node:path');
 const test = require('node:test');
 const ejs = require('ejs');
 
-const viewsDir = path.resolve(__dirname, '..', 'views');
+const viewsDir = path.resolve(__dirname, '..', '..', 'views');
 const csrfToken = 'a'.repeat(64);
 
 const dadosBase = {

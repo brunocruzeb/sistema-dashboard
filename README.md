@@ -36,10 +36,13 @@ O sistema oferece autenticação, solicitação e aprovação de acesso, gerenci
 O projeto continua sendo um monólito Express renderizado no servidor, organizado em módulos de rotas por fluxo:
 
 ```text
-index.js
-   |-- carrega banco e serviço de e-mail
+src/server.js
+   `-- chama src/bootstrap.js
+          |
+          v
+src/bootstrap.js
+   |-- compõe banco, e-mail e aplicação
    |-- verifica a conexão explicitamente
-   |-- cria a aplicação
    |-- abre a porta 3000
    `-- fecha servidor e pool em SIGINT/SIGTERM
           |
@@ -51,21 +54,28 @@ src/app.js
    `-- recebe dependências por injeção
           |
           |-- src/middlewares/
-          |-- src/routes/
-          `-- src/services/
+          |-- src/routes/       # URL e cadeia de middlewares
+          |-- src/controllers/  # tradução entre HTTP e o fluxo da aplicação
+          `-- src/services/     # e-mail, imagem e armazenamento
 ```
 
-Importar `src/app.js` não inicia servidor e não importa nem conecta `db.js`. Isso permite montar a aplicação com dependências falsas em testes.
+Importar `src/app.js` não inicia servidor nem carrega a infraestrutura de banco. Isso permite montar a aplicação com dependências falsas em testes.
 
 ## Estrutura principal
 
 ```text
 .
-├── index.js                         # Bootstrap e app.listen(3000)
-├── db.js                            # Pool MariaDB/MySQL
-├── criar-adm.js                     # Bootstrap legado de schema e administrador
 ├── src/
+│   ├── server.js                    # Entrada mínima do processo
 │   ├── app.js                       # Fábrica da aplicação Express
+│   ├── bootstrap.js                 # Inicialização e encerramento do processo
+│   ├── infrastructure/
+│   │   └── database.js              # Pool e ciclo explícito do banco
+│   ├── controllers/
+│   │   ├── autenticacao.js
+│   │   ├── configuracoes.js
+│   │   ├── gestao-usuarios.js
+│   │   └── navegacao.js
 │   ├── middlewares/
 │   │   ├── autorizacao.js
 │   │   ├── contexto-views.js
@@ -74,12 +84,19 @@ Importar `src/app.js` não inicia servidor e não importa nem conecta `db.js`. I
 │   ├── routes/
 │   │   ├── autenticacao.js
 │   │   ├── configuracoes.js
-│   │   └── gestao-usuarios.js
+│   │   ├── gestao-usuarios.js
+│   │   └── navegacao.js
 │   └── services/
 │       ├── armazenamento-logo.js
 │       ├── email.js
 │       └── processamento-logo.js
-├── tests/                            # Testes unitários e de caracterização
+├── tests/
+│   ├── contracts/                   # Arquitetura, rotas e views
+│   ├── controllers/                 # Comportamento dos fluxos HTTP
+│   ├── infrastructure/              # Banco com dependências falsas
+│   ├── integration/                 # Aplicação Express isolada
+│   ├── middlewares/
+│   └── services/
 ├── views/                            # Templates EJS
 ├── .env.example                     # Nomes das variáveis de ambiente
 ├── AGENTS.md                        # Regras de trabalho no projeto
@@ -137,14 +154,9 @@ Não coloque credenciais reais no repositório, em documentação, testes ou log
 
 O runtime usa consultas parametrizadas nas tabelas `usuarios`, `cargos` e `configuracoes`.
 
-`db.js` cria o pool sem abrir conexão ao ser importado. O bootstrap verifica a conexão explicitamente antes de abrir a porta e encerra servidor e pool em `SIGINT` ou `SIGTERM`. Se a verificação falhar, a aplicação não inicia o servidor.
+`src/infrastructure/database.js` possui exports explícitos para o cliente, verificação e encerramento. `src/bootstrap.js` verifica a conexão antes de abrir a porta e encerra servidor e pool em `SIGINT` ou `SIGTERM`.
 
-O arquivo `criar-adm.js` não é uma representação garantida do schema real e não deve ser executado automaticamente. Há divergências conhecidas entre o bootstrap e o runtime, incluindo:
-
-- `configuracoes_empresa` no bootstrap e `configuracoes` no runtime;
-- coluna `descricao` usada no runtime e ausente no bootstrap;
-- colunas de recuperação de senha ausentes no bootstrap;
-- SQL suspeito na chave estrangeira de `tecnico_id`.
+Os antigos arquivos da raiz responsáveis pela entrada, pelo banco e pela criação de schema/administrador foram removidos. O projeto não possui atualmente migration, seed ou criação automática de administrador. O bootstrap legado não representava de forma confiável o schema usado pelo runtime e não deve ser reconstruído sem confirmar o banco real.
 
 Antes de executar qualquer DDL ou migration:
 
@@ -159,10 +171,10 @@ Antes de executar qualquer DDL ou migration:
 Depois de configurar ambiente e banco:
 
 ```bash
-node index.js
+npm start
 ```
 
-O servidor usa atualmente a porta fixa `3000`. Ainda não existe script `npm start` nem supervisor de produção documentado.
+O comando executa `node src/server.js`. O servidor usa atualmente a porta fixa `3000`; ainda não existe supervisor de produção documentado.
 
 ## Rotas principais
 
@@ -197,7 +209,7 @@ npm run check
 
 Estado da suíte em 14 de julho de 2026:
 
-- 95 testes aprovados;
+- 101 testes aprovados;
 - caracterização das 16 rotas;
 - renderização e contratos essenciais das views;
 - autenticação e autorização dos middlewares;
@@ -210,6 +222,8 @@ Estado da suíte em 14 de julho de 2026:
 - upload, transformação e armazenamento de logos;
 - criação da aplicação sem conectar ao banco ou abrir uma porta;
 - criação do pool sem conexão implícita, verificação sob demanda e encerramento explícito com dependências falsas;
+- ordem e falhas da inicialização, além do encerramento por sinais, com bootstrap falso;
+- separação arquitetural entre composição, rotas e controllers;
 - fluxo HTTP isolado de login, regeneração da sessão, logout com CSRF e autorização administrativa.
 
 Ainda falta ampliar os testes HTTP aos demais fluxos, além de integração com banco isolado e validação de migrations.
@@ -245,8 +259,11 @@ Já concluído:
 10. extração das configurações e coordenação de logos para `src/routes/configuracoes.js`;
 11. regeneração segura da sessão após login válido, com identidade gravada somente na nova sessão;
 12. alteração do logout para POST com validação CSRF;
-13. remoção da conexão implícita de `db.js` e explicitação do ciclo do pool no bootstrap;
-14. testes HTTP isolados de autenticação, sessão, CSRF e autorização.
+13. remoção da conexão implícita do banco e explicitação do ciclo do pool no bootstrap;
+14. testes HTTP isolados de autenticação, sessão, CSRF e autorização;
+15. extração do ciclo do processo para `src/bootstrap.js` e do banco para `src/infrastructure/database.js`;
+16. substituição dos arquivos JavaScript legados da raiz por `src/server.js` e remoção do bootstrap inseguro de schema e administrador;
+17. extração dos controllers, redução das rotas a URL/middlewares e organização dos testes por responsabilidade.
 
 Próximas etapas recomendadas:
 

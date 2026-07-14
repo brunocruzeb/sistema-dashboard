@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const { criarServicoEmail } = require('../src/services/email');
+const { criarServicoEmail } = require('../../src/services/email');
 
 function criarNodemailerFake({ erroEnvio = null } = {}) {
     const configuracoes = [];

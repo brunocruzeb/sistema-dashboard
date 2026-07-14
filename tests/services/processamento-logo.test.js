@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const sharp = require('sharp');
 
-const { processarLogo } = require('../src/services/processamento-logo');
+const { processarLogo } = require('../../src/services/processamento-logo');
 
 async function criarImagem(formato, largura = 40, altura = 30) {
     let imagem = sharp({

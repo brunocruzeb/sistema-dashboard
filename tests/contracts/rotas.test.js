@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 
-const raizProjeto = path.resolve(__dirname, '..');
+const raizProjeto = path.resolve(__dirname, '..', '..');
 
 function listarArquivosJavaScript(diretorio) {
     return fs.readdirSync(diretorio, { withFileTypes: true }).flatMap(entrada => {
@@ -14,10 +14,7 @@ function listarArquivosJavaScript(diretorio) {
 }
 
 function listarRotasDeclaradas() {
-    const arquivos = [
-        path.join(raizProjeto, 'index.js'),
-        ...listarArquivosJavaScript(path.join(raizProjeto, 'src'))
-    ];
+    const arquivos = listarArquivosJavaScript(path.join(raizProjeto, 'src'));
     const codigo = arquivos.map(arquivo => fs.readFileSync(arquivo, 'utf8')).join('\n');
     const padraoRota = /app\.(get|post|put|patch|delete)\(\s*(['"`])([^'"`]+)\2/g;
 

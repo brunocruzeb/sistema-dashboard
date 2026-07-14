@@ -1,9 +1,9 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const { verificarAdmin } = require('../src/middlewares/autorizacao');
-const { verificarCsrf } = require('../src/middlewares/csrf');
-const { registrarRotasConfiguracoes } = require('../src/routes/configuracoes');
+const { verificarAdmin } = require('../../src/middlewares/autorizacao');
+const { verificarCsrf } = require('../../src/middlewares/csrf');
+const { registrarRotasConfiguracoes } = require('../../src/routes/configuracoes');
 
 function criarAppFake() {
     const rotas = [];

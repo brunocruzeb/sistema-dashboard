@@ -5,7 +5,7 @@ const multer = require('multer');
 const {
     criarMiddlewareReceberLogo,
     limitesUploadLogo
-} = require('../src/middlewares/upload-logo');
+} = require('../../src/middlewares/upload-logo');
 
 function criarResposta() {
     return {

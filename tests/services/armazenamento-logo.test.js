@@ -4,7 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 
-const { criarArmazenamentoLogo } = require('../src/services/armazenamento-logo');
+const { criarArmazenamentoLogo } = require('../../src/services/armazenamento-logo');
 
 async function criarDiretorioTemporario(t) {
     const diretorio = await fs.mkdtemp(path.join(os.tmpdir(), 'sistema-dashboard-logo-'));

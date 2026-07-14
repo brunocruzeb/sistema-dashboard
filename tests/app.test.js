@@ -157,15 +157,21 @@ test('exige segredo de sessão ao montar a aplicação', () => {
     );
 });
 
-test('mantém listen apenas no ponto de entrada', () => {
+test('mantém a entrada mínima e listen apenas no bootstrap', () => {
     const raizProjeto = path.resolve(__dirname, '..');
     const codigoApp = fs.readFileSync(path.join(raizProjeto, 'src', 'app.js'), 'utf8');
-    const codigoEntrada = fs.readFileSync(path.join(raizProjeto, 'index.js'), 'utf8');
-    const codigoBanco = fs.readFileSync(path.join(raizProjeto, 'db.js'), 'utf8');
+    const codigoEntrada = fs.readFileSync(path.join(raizProjeto, 'src', 'server.js'), 'utf8');
+    const codigoBootstrap = fs.readFileSync(path.join(raizProjeto, 'src', 'bootstrap.js'), 'utf8');
+
+    for (const arquivoLegado of ['index.js', 'db.js', 'criar-adm.js']) {
+        assert.equal(fs.existsSync(path.join(raizProjeto, arquivoLegado)), false);
+    }
 
     assert.doesNotMatch(codigoApp, /\.listen\s*\(/);
-    assert.match(codigoEntrada, /app\.listen\(3000,/);
-    assert.match(codigoEntrada, /await db\.verificarConexao\(\)/);
-    assert.match(codigoEntrada, /await db\.encerrarConexoes\(\)/);
-    assert.doesNotMatch(codigoBanco, /\.getConnection\s*\(\s*\(/);
+    assert.doesNotMatch(codigoEntrada, /\.listen\s*\(/);
+    assert.doesNotMatch(codigoEntrada, /verificarConexao|encerrarConexoes/);
+    assert.match(codigoEntrada, /require\('\.\/bootstrap'\)/);
+    assert.match(codigoBootstrap, /app\.listen\(porta,/);
+    assert.match(codigoBootstrap, /await database\.verificarConexao\(\)/);
+    assert.match(codigoBootstrap, /await database\.encerrarConexoes\(\)/);
 });

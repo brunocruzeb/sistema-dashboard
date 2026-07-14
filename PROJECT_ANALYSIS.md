@@ -1,0 +1,656 @@
+# PROJECT_ANALYSIS.md
+
+## Finalidade deste documento
+
+Este documento registra o estado técnico do projeto em 14 de julho de 2026, após a modularização incremental dos principais fluxos. Ele deve ser atualizado quando uma mudança alterar arquitetura, contratos, riscos, configuração ou operação.
+
+A análise foi produzida pela leitura do repositório e por testes locais isolados. O banco não foi consultado, o servidor de produção não foi iniciado, nenhum e-mail real foi enviado e `criar-adm.js` não foi executado. Informações dependentes do ambiente real são apresentadas como incertezas.
+
+## Resumo executivo
+
+O projeto é um painel administrativo Node.js/Express renderizado no servidor com EJS e persistência em MariaDB/MySQL. Não há PHP nem implementação de WMS.
+
+O runtime implementa parcialmente:
+
+- login e logout;
+- cadastro pendente de usuários;
+- aprovação, recusa e alteração de cargos;
+- proteção básica do último administrador;
+- listagem de usuários pendentes e não pendentes;
+- configuração de nome, descrição e logo da empresa;
+- e-mails de cadastro e aprovação;
+- início incompleto da recuperação de senha;
+- dashboard geral ainda sem conteúdo operacional.
+
+Clientes e ordens de serviço aparecem somente no bootstrap preliminar do banco e na navegação. Chamados aparecem apenas na interface. Esses itens não devem ser tratados como módulos funcionais.
+
+O projeto continua sendo um monólito, agora organizado por fluxos verticais:
+
+- `index.js` é apenas o bootstrap;
+- `src/app.js` monta a aplicação Express e compõe os módulos;
+- autenticação, gestão de usuários e configurações possuem módulos de rotas próprios;
+- middlewares de segurança e contexto foram extraídos;
+- e-mail e fluxo de logos foram isolados;
+- a aplicação aceita dependências falsas em testes;
+- existem 83 testes automatizados aprovados.
+
+O estado atual integra o primeiro baseline auditado do branch `main`, permitindo revisão e rollback das próximas mudanças incrementais.
+
+## Estado da refatoração
+
+Etapas concluídas:
+
+1. criação de testes de caracterização para rotas e views;
+2. extração da geração e validação de CSRF;
+3. extração dos middlewares de autenticação e administrador;
+4. extração do contexto global das views com injeção do banco;
+5. separação entre recepção multipart, processamento e armazenamento de logos;
+6. extração do serviço de e-mail com transporte injetável;
+7. separação entre criação da aplicação e abertura da porta;
+8. extração de login, cadastro e recuperação para `src/routes/autenticacao.js`;
+9. extração da gestão administrativa de usuários para `src/routes/gestao-usuarios.js`;
+10. extração das configurações e coordenação de logos para `src/routes/configuracoes.js`;
+11. regeneração segura da sessão após login válido, com identidade gravada somente na nova sessão.
+
+Essas etapas preservaram as 16 rotas atuais, nomes de sessão, `res.locals`, SQL, mensagens e ordem dos middlewares.
+
+## Arquitetura atual
+
+```text
+Processo Node.js
+   |
+   v
+index.js
+   |-- importa db.js
+   |-- valida SESSION_SECRET
+   |-- cria serviço de e-mail
+   |-- chama criarApp(...)
+   `-- app.listen(3000)
+          |
+          v
+src/app.js
+   |-- Express e EJS
+   |-- parser de formulário
+   |-- header X-Content-Type-Options
+   |-- arquivos estáticos
+   |-- express-session
+   |-- middlewares globais
+   |-- compõe módulos de rotas
+   |-- rotas simples de raiz, dashboard e logout
+   `-- middleware de erro
+          |
+          |-- routes/autenticacao.js
+          |-- routes/gestao-usuarios.js
+          |-- routes/configuracoes.js
+          |
+          |-- MariaDB/MySQL
+          |-- Gmail SMTP
+          |-- Sharp/Multer
+          `-- filesystem local
+```
+
+### Separação entre aplicação e processo
+
+`src/app.js` exporta `criarApp()` e não importa `db.js` nem chama `listen()`. A fábrica recebe:
+
+- pool ou banco compatível com a API usada;
+- estado e função de envio de e-mail;
+- segredo e modo da sessão;
+- ambiente;
+- bcrypt;
+- middleware de upload;
+- processamento e armazenamento de logos.
+
+Essa fronteira permite criar a aplicação em testes sem banco, rede ou porta aberta. O bootstrap real continua em `index.js` para preservar `node index.js`.
+
+### Fluxo de uma requisição
+
+1. `express.urlencoded()` interpreta formulários que não são multipart.
+2. O header `X-Content-Type-Options: nosniff` é aplicado.
+3. `express.static()` procura assets em `<raiz>/public`.
+4. `express-session` carrega ou cria a sessão.
+5. `garantirCsrfToken` cria token para usuário autenticado quando necessário.
+6. O middleware de contexto consulta a configuração da empresa.
+7. Se há `usuarioId`, consulta cargo e status atuais.
+8. A rota aplica autorização e CSRF específicos.
+9. O handler executa SQL, bcrypt, e-mail ou serviços de logo.
+10. A resposta renderiza EJS, redireciona ou envia texto/HTML.
+
+### Fluxo de inicialização
+
+Importar `index.js` ainda importa `db.js`, que cria o pool e tenta obter conexão imediatamente. Depois o bootstrap valida a sessão, cria o serviço de e-mail, monta a aplicação e abre a porta 3000.
+
+Importar apenas `src/app.js` não produz conexão nem abertura de porta.
+
+## Estrutura e responsabilidades
+
+```text
+.
+|-- index.js
+|-- db.js
+|-- criar-adm.js
+|-- package.json
+|-- package-lock.json
+|-- .env.example
+|-- src/
+|   |-- app.js
+|   |-- middlewares/
+|   |   |-- autorizacao.js
+|   |   |-- contexto-views.js
+|   |   |-- csrf.js
+|   |   `-- upload-logo.js
+|   |-- routes/
+|   |   |-- autenticacao.js
+|   |   |-- configuracoes.js
+|   |   `-- gestao-usuarios.js
+|   `-- services/
+|       |-- armazenamento-logo.js
+|       |-- email.js
+|       `-- processamento-logo.js
+|-- tests/
+`-- views/
+```
+
+### Arquivos da raiz
+
+- `index.js`: composição da infraestrutura real e `app.listen(3000)`.
+- `db.js`: valida ambiente, cria pool `mysql2`, exporta API Promise e testa conexão ao importar.
+- `criar-adm.js`: mistura DDL, seed de cargos, estruturas preliminares e criação do administrador.
+- `package.json`: dependências e scripts `test` e `check`.
+- `package-lock.json`: versões resolvidas das dependências declaradas.
+- `.env.example`: nomes de variáveis, sem valores secretos.
+- `.gitignore`: ignora dependências, ambientes, logs, uploads e artefatos sensíveis comuns.
+- `README.md`: instruções de uso e estado resumido.
+- `AGENTS.md`: regras obrigatórias para alterações assistidas.
+
+### `src/app.js`
+
+Monta e compõe a aplicação:
+
+- configuração Express e sessão;
+- middlewares globais de CSRF e contexto das views;
+- injeção das dependências nos módulos de rotas;
+- rotas simples `/`, `/dashboard` e `/logout`;
+- tratamento final de erros.
+
+O arquivo não contém mais SQL de autenticação, gestão de usuários ou configurações. Ele permanece como raiz de composição para preservar a criação isolada da aplicação e a ordem global dos middlewares.
+
+### Rotas por fluxo
+
+- `routes/autenticacao.js`: registra login, cadastro e início da recuperação de senha, recebendo banco, bcrypt, ambiente e envio de e-mail por injeção.
+- `routes/gestao-usuarios.js`: registra aprovação, recusa, alteração de cargo e listagens administrativas; contém a regra transacional que protege o próprio cargo e o último administrador.
+- `routes/configuracoes.js`: registra leitura e atualização das configurações; coordena upload, processamento, armazenamento e compensação de logos.
+
+Os módulos preservam os métodos e caminhos originais e continuam usando os middlewares de autorização e CSRF no backend.
+
+### Middlewares
+
+- `autorizacao.js`: exige usuário ativo e implementa administrador como `cargoId === 1`.
+- `contexto-views.js`: fornece empresa, identidade do usuário, cargo e status em `res.locals`.
+- `csrf.js`: gera token hexadecimal de 64 caracteres e valida com comparação constante.
+- `upload-logo.js`: configura Multer em memória e normaliza erros do upload.
+
+### Serviços
+
+- `email.js`: cria transporte Gmail quando `SMTP_USER` e `SMTP_PASS` existem; falhas retornam `false`.
+- `processamento-logo.js`: valida, gira, limita a 1024×1024 e recomprime PNG, JPEG ou WebP.
+- `armazenamento-logo.js`: grava com `flag: 'wx'`, devolve URL pública e remove somente nomes locais válidos.
+
+### Views
+
+- `login.ejs`: autenticação.
+- `cadastro.ejs`: solicitação de acesso.
+- `esqueci-senha.ejs`: início da recuperação.
+- `resetar-senha.ejs`: formulário órfão, ainda sem rota.
+- `aviso.ejs`: confirmação de cadastro.
+- `dashboard.ejs`: dashboard geral vazio.
+- `configuracoes.ejs`: identidade e upload de logo.
+- `gestao-usuarios.ejs`: aprovação e recusa de pendentes.
+- `gestao-ativos.ejs`: alteração de cargo.
+- partials: sidebar, tabs, tabs de gestão e header.
+
+`views/public/css/style.css` está vazio e fora do diretório `<raiz>/public` servido pelo Express. Assim, `/css/style.css` continua sem o asset esperado.
+
+## Dependências
+
+Dependências diretas declaradas e instaladas:
+
+- `express` 5;
+- `ejs`;
+- `mysql2`;
+- `bcrypt`;
+- `express-session`;
+- `nodemailer`;
+- `multer`;
+- `sharp`.
+
+Todas as dependências usadas pelo runtime constam no manifesto e no lockfile.
+
+Módulos nativos relevantes:
+
+- `crypto`;
+- `path`;
+- `fs/promises`;
+- módulos `node:*` usados nos testes.
+
+O frontend ainda depende de Tailwind, Font Awesome e placeholder por URLs externas. Não existe pipeline local de assets.
+
+## Rotas existentes
+
+| Método | Rota | Proteção | Responsabilidade |
+|---|---|---|---|
+| GET | `/` | Pública | Redireciona para login |
+| GET | `/login` | Pública | Renderiza login |
+| POST | `/login` | Pública | Autentica e grava sessão |
+| GET | `/esqueci-senha` | Pública | Renderiza solicitação |
+| POST | `/esqueci-senha` | Pública | Cria token e tenta enviar e-mail |
+| GET | `/cadastro` | Pública | Renderiza cadastro |
+| POST | `/cadastro` | Pública | Cria usuário pendente |
+| POST | `/admin/alterar-cargo` | Administrador + CSRF | Altera cargo |
+| POST | `/admin/aprovar-usuario` | Administrador + CSRF | Aprova pendente |
+| POST | `/admin/recusar-usuario` | Administrador + CSRF | Exclui usuário ainda pendente |
+| GET | `/gestao-usuarios` | Administrador | Lista pendentes |
+| GET | `/gestao-usuarios/ativos` | Administrador | Lista não pendentes |
+| GET | `/dashboard` | Autenticado e ativo | Dashboard geral |
+| GET | `/configuracoes` | Administrador | Renderiza configurações |
+| POST | `/configuracoes/atualizar` | Administrador + multipart + CSRF | Atualiza empresa e logo |
+| GET | `/logout` | Sem middleware específico | Destrói sessão |
+
+### Links sem rota correspondente
+
+- `/redefinir-senha/:token`;
+- `/resetar-senha`;
+- `/visualizar-clientes`;
+- `/cadastrar-cliente`;
+- `/listar-os`;
+- `/nova-os`;
+- `/listar-chamados`;
+- `/novo-chamado`;
+- `/dashboard-tecnico`;
+- `/dashboard-os`;
+- `/dashboard-chamados`;
+- `/financeiro`.
+
+## Regras de negócio atuais
+
+### Autenticação
+
+- Busca usuário por e-mail.
+- Compara senha com bcrypt.
+- Bloqueia `cargo_id = 5`.
+- Bloqueia `status = 'inativo'`.
+- Regenera o identificador da sessão somente após essas validações.
+- Salva `usuarioId` e `usuarioNome` somente na nova sessão, sem preservar dados anteriores.
+- Em falha de regeneração, não grava a identidade e redireciona para `/login` sem expor detalhes internos.
+- Ignora o checkbox “Manter conectado”.
+
+### Cadastro
+
+- Verifica duplicidade de e-mail.
+- Gera hash bcrypt com custo 10.
+- Insere com `cargo_id = 5`.
+- Tenta enviar e-mail, mas não desfaz cadastro se o SMTP falhar.
+- Não valida confirmação de senha no servidor.
+- Não possui política estruturada de nome, e-mail ou senha.
+
+### Administração de cargos
+
+- Converte e valida IDs inteiros positivos.
+- Abre transação e bloqueia usuários administrativos e usuário alvo.
+- Confirma existência do usuário e do cargo.
+- Impede remover o próprio cargo administrativo.
+- Impede remover o último administrador.
+- Envia e-mail depois do commit quando pendente é aprovado.
+- Redireciona usando `Referer` quando presente.
+
+### Recusa de usuário
+
+Exclui somente quando o ID existe e o usuário ainda possui `cargo_id = 5`.
+
+### Recuperação de senha
+
+- Requer SMTP configurado.
+- Gera 20 bytes aleatórios em hexadecimal.
+- Armazena token e expiração de uma hora.
+- Usa `APP_BASE_URL` ou `http://localhost:3000`.
+- Informa quando o e-mail não existe.
+
+O fluxo continua incompleto porque não há rota para consumir o token ou atualizar a senha. O token é armazenado diretamente e não existe lógica de uso único.
+
+### Configurações e logos
+
+- Usa registro fixo `configuracoes.id = 1`.
+- Valida nome e descrição por presença/tamanho.
+- Upload aceita um arquivo de até 2 MB.
+- Sharp aceita PNG, JPEG ou WebP, limita pixels de entrada e dimensão de saída.
+- O nome local contém 64 caracteres hexadecimais aleatórios.
+- Atualização com nova logo usa comparação otimista dos valores anteriores.
+- Em conflito ou falha, tenta remover o novo arquivo.
+- Após sucesso, tenta remover a antiga logo somente se ela for local e seguir o formato gerado.
+
+## Banco de dados
+
+### Acesso
+
+`db.js` exige `DB_USER`, `DB_PASSWORD` e `DB_NAME`. Host e porta possuem defaults `localhost` e `3306`. O pool possui limite de 10 conexões e fila sem limite.
+
+As credenciais não estão hardcoded no código atual. A conta e seus privilégios dependem do ambiente real e não foram verificados.
+
+O pool ainda testa uma conexão como efeito colateral ao ser importado. Isso acontece no bootstrap real, mas não ao importar `src/app.js`.
+
+As consultas de runtime observadas são parametrizadas.
+
+### Tabelas usadas no runtime
+
+- `usuarios`;
+- `cargos`;
+- `configuracoes`.
+
+### Tabelas definidas no bootstrap
+
+- `cargos`;
+- `usuarios`;
+- `configuracoes_empresa`;
+- `clientes`;
+- `ordens_servico`;
+- `os_servicos`;
+- `os_anexos`.
+
+### Divergências conhecidas
+
+1. Runtime usa `configuracoes`; bootstrap cria `configuracoes_empresa`.
+2. Runtime usa `descricao`; bootstrap não cria essa coluna.
+3. Runtime usa `reset_token` e `reset_expires`; bootstrap não cria essas colunas.
+4. A chave estrangeira de `tecnico_id` possui uma barra invertida suspeita antes de `REFERENCES`.
+5. Não existem migrations incrementais ou controle de versão do schema.
+6. O bootstrap cria um administrador e falha por duplicidade caso o e-mail já exista.
+
+O bootstrap atual inclui os cargos 1 a 5 e recebe dados do administrador por ambiente. Mesmo assim, ele não deve ser tratado como schema confiável sem comparação com o banco real.
+
+## Sessões e segurança
+
+### Controles existentes
+
+- `SESSION_SECRET` obrigatório por ambiente.
+- `saveUninitialized: false` e `resave: false`.
+- cookie `httpOnly`.
+- `sameSite: 'lax'`.
+- cookie `secure` em produção com `trust proxy = 1`.
+- duração de sete dias.
+- bloqueio de usuários pendentes e inativos.
+- regeneração do identificador após login válido.
+- autorização administrativa no backend.
+- CSRF em aprovação, recusa, alteração de cargo e configurações.
+- SQL parametrizado.
+- EJS escapando saídas feitas com `<%=`.
+- header `X-Content-Type-Options: nosniff`.
+
+### Riscos restantes
+
+- `MemoryStore` não é adequado para produção ou múltiplas instâncias.
+- Logout usa GET e não exige CSRF.
+- Login, cadastro e recuperação não possuem rate limiting.
+- Operações públicas mutáveis não possuem CSRF.
+- Recuperação permite enumeração de e-mail.
+- Token de recuperação é armazenado diretamente.
+- `Referer` é usado como destino de redirecionamento administrativo.
+- Não há Helmet, CSP completa ou política de URLs externas.
+- Não há auditoria de ações administrativas.
+- Validação server-side é parcial.
+- Não há store persistente, revogação centralizada ou rotação documentada de sessão.
+
+Não foram encontrados segredos reais hardcoded no código atual. Isso não comprova que credenciais antigas nunca foram expostas fora do estado disponível; qualquer histórico externo deve ser avaliado separadamente.
+
+## Integrações externas
+
+### Gmail SMTP
+
+O serviço usa Nodemailer com `service: 'gmail'` e autenticação por `SMTP_USER` e `SMTP_PASS`. A senha esperada operacionalmente é uma senha de aplicativo. `SMTP_FROM` é opcional.
+
+Sem usuário e senha completos, o envio fica desativado e a aplicação continua iniciando.
+
+Cadastro e aprovação não falham quando o envio falha. Recuperação retorna indisponibilidade quando o SMTP não está configurado ou não consegue enviar.
+
+### Imagens e filesystem
+
+Multer mantém o arquivo em memória com limites explícitos. Sharp é uma dependência nativa e deve ser validado no sistema operacional de deploy. Logos locais são gravadas em `public/uploads/logos` quando a rota é realmente utilizada.
+
+Banco e filesystem não compartilham transação atômica; o código aplica compensações, mas falhas de processo ainda podem deixar inconsistências.
+
+### Integrações não encontradas
+
+Não há evidência de ERP, pagamentos, emissão fiscal, transportadoras, webhooks, filas, object storage ou observabilidade externa.
+
+## Testes e validação
+
+Scripts disponíveis:
+
+- `npm test`: executa `node --test tests`.
+- `npm run check`: valida sintaxe dos arquivos críticos da raiz e executa a suíte.
+
+Estado atual:
+
+- 83 testes aprovados;
+- nenhum teste exige banco real;
+- nenhum teste envia e-mail;
+- testes de logos usam memória ou diretório temporário;
+- a fábrica Express é criada sem conexão ou porta aberta.
+
+Cobertura atual:
+
+- mapa das 16 rotas;
+- contratos e renderização das views;
+- visibilidade administrativa na sidebar;
+- autenticação e autorização dos middlewares;
+- geração e validação de CSRF;
+- contexto de empresa e usuário com banco falso;
+- serviço de e-mail com transporter falso;
+- limites e erros de multipart;
+- PNG, JPEG, WebP, redimensionamento e arquivos inválidos;
+- gravação exclusiva e remoção segura de logos;
+- separação de `criarApp()` e `app.listen()`;
+- regras de login, incluindo ordem e falha da regeneração da sessão, cadastro e recuperação com dependências falsas;
+- transação, rollback, proteção administrativa e e-mail posterior ao commit;
+- validação, update otimista e compensação de arquivos em configurações.
+
+Limitações dos testes:
+
+- ainda não exercitam requisições HTTP completas;
+- exercitam handlers diretamente, mas não a cadeia HTTP completa de sessão, parsers e middlewares;
+- não usam banco isolado;
+- não verificam migrations;
+- não medem concorrência, carga ou comportamento de produção.
+
+## Acoplamentos e organização restantes
+
+- Os handlers dos módulos de rotas ainda acessam `db` diretamente.
+- A regra transacional de cargos permanece dentro do módulo de gestão de usuários e acoplada a respostas HTTP.
+- As rotas simples `/`, `/dashboard` e `/logout` permanecem registradas diretamente em `src/app.js`.
+- IDs `1`, `5` e registro de configuração `1` continuam implícitos.
+- Views dependem de um conjunto implícito de `res.locals`.
+- E-mail ainda é aguardado dentro da requisição.
+- Configurações são consultadas em toda requisição que alcança o middleware.
+- Cargo e status são consultados em toda requisição autenticada.
+- Regras de visibilidade permanecem parcialmente duplicadas nas views.
+- `criar-adm.js` mistura schema, seed e criação de conta.
+
+## Duplicação e problemas visuais
+
+- Páginas públicas repetem documento HTML, CDNs, card e campos.
+- JavaScript de exibição de senha está repetido.
+- Páginas administrativas repetem shell, header e carregamento de assets.
+- `gestao-ativos.ejs` carrega Tailwind duas vezes.
+- Font Awesome usa versões diferentes entre páginas.
+- `gestao-tabs.ejs` contém `doctype`, `html` e `head` apesar de ser incluído como partial.
+- `dashboard.ejs` sobrescreve título recebido e contém texto inconsistente.
+- Abas e sidebar incluem destinos sem implementação.
+
+Esses itens devem ser tratados depois que os contratos das rotas principais estiverem protegidos por testes comportamentais.
+
+## Gargalos potenciais
+
+- consulta da empresa por requisição;
+- consulta de cargo/status por requisição autenticada;
+- envio SMTP síncrono no caminho HTTP;
+- bcrypt no processo web;
+- listagens sem paginação;
+- fila ilimitada no pool;
+- ausência de timeouts explícitos;
+- sessão em memória;
+- dependência de CDNs;
+- ausência de métricas e tracing.
+
+O impacto real não pode ser quantificado sem volume, planos de execução, métricas e testes de carga.
+
+## Tratamento de erros e observabilidade
+
+Existe um middleware final de erro, mas o tratamento ainda varia entre rotas:
+
+- redirects silenciosos;
+- texto simples;
+- HTML com script;
+- logs diretos no console;
+- captura local de algumas exceções;
+- rejeições assíncronas deixadas para Express 5 em outras rotas.
+
+Não há logging estruturado, correlação, métricas, tracing ou auditoria.
+
+## Arquivos críticos
+
+### `src/app.js`
+
+É a raiz de composição da aplicação. Alterações devem preservar a ordem dos middlewares globais, o registro das rotas e as dependências injetadas, sem importar `db.js` nem abrir porta.
+
+### Módulos de rotas
+
+`autenticacao.js`, `gestao-usuarios.js` e `configuracoes.js` concentram os contratos HTTP e regras dos respectivos fluxos. Mudanças devem preservar autorização, CSRF, SQL parametrizado, sessões, mensagens e compensações relevantes, salvo alteração comportamental explicitamente aprovada.
+
+### `index.js`
+
+É o bootstrap real. Alterações afetam validação de ambiente, banco, e-mail e abertura da porta.
+
+### `db.js`
+
+Cria pool e conecta como efeito colateral. Não deve ser importado em testes que não pretendam acessar banco.
+
+### `criar-adm.js`
+
+Executa DDL e INSERTs e encerra o processo. Não executar sem autorização, backup e revisão contra o schema real.
+
+### Middlewares de segurança
+
+`autorizacao.js` e `csrf.js` protegem rotas administrativas. Alterações exigem testes de acesso permitido e negado.
+
+### Serviços de logo
+
+Armazenamento e banco não são atômicos. Manter validação de URL local e compensação de arquivo.
+
+### Views administrativas
+
+Botões e formulários não substituem autorização do backend. Campos CSRF devem ser preservados.
+
+## Dívida técnica priorizada
+
+### Crítica
+
+1. Confirmar o schema real e criar migrations versionadas.
+2. Completar a recuperação de senha com token seguro, expiração e uso único.
+3. Substituir `MemoryStore` em produção.
+
+### Alta
+
+1. Adicionar testes comportamentais HTTP para autenticação e autorização.
+2. Transformar logout em POST com CSRF em uma mudança separada.
+3. Remover o efeito colateral de conexão de `db.js`.
+4. Adicionar validação estruturada e rate limiting.
+5. Restringir redirects a destinos internos.
+6. Criar tratamento de erros e logging consistentes.
+
+### Média
+
+1. Cachear configurações com estratégia clara de invalidação.
+2. Paginar listagens.
+3. Retirar e-mail do caminho crítico somente com infraestrutura adequada.
+4. Corrigir diretório de assets.
+5. Consolidar partials e layouts EJS.
+6. Resolver links e views órfãs com decisão de produto.
+7. Centralizar IDs e limites configuráveis.
+
+### Baixa
+
+1. Remover comentários temporários e carregamentos duplicados.
+2. Fixar versão suportada do Node.js.
+3. Adicionar lint e formatação.
+4. Documentar supervisor, deploy e rollback reais.
+
+## Próxima evolução recomendada
+
+Manter o monólito modular atual, sem criar camadas vazias nem reescrever a aplicação. A extração vertical de autenticação, gestão de usuários e configurações foi concluída:
+
+```text
+.
+|-- src/
+|   |-- app.js
+|   |-- middlewares/
+|   |-- routes/
+|   |   |-- autenticacao.js
+|   |   |-- gestao-usuarios.js
+|   |   `-- configuracoes.js
+|   `-- services/
+`-- views/
+```
+
+O próximo ciclo deve separar correções de segurança em mudanças pequenas e testáveis. Ordem recomendada:
+
+1. alterar logout para POST com CSRF em uma tarefa independente e compatível com a interface;
+2. confirmar o schema real e planejar migrations antes de completar a recuperação de senha;
+3. completar a recuperação com token armazenado de forma segura, expiração e uso único;
+4. explicitar inicialização e encerramento do pool;
+5. adicionar testes HTTP completos e integração com banco isolado;
+6. consolidar views e assets em mudanças posteriores.
+
+Não combinar regeneração de sessão, mudança de logout e recuperação de senha no mesmo diff. Cada alteração modifica contratos de segurança distintos e precisa de validação própria.
+
+## Como trabalhar sem quebrar funcionalidades
+
+1. Verificar Git antes e depois.
+2. Não executar banco, SMTP, bootstrap ou migrations sem autorização.
+3. Fazer uma alteração pequena por vez.
+4. Preservar métodos, URLs, campos, sessão, `res.locals` e SQL durante extrações.
+5. Manter IDs de administrador `1` e pendente `5` até mudança aprovada.
+6. Continuar usando placeholders SQL.
+7. Não alterar schema sem migration e plano de compatibilidade.
+8. Executar `npm run check`.
+9. Revisar rotas, permissões e CSRF no diff.
+10. Atualizar documentação afetada.
+11. Informar limitações que dependam do ambiente real.
+
+## Manutenção da documentação
+
+Não existe geração automática de documentação. Código, `README.md`, `PROJECT_ANALYSIS.md`, `.env.example` e testes podem divergir se não forem revisados juntos.
+
+Responsabilidades:
+
+- `README.md`: instalação, execução, configuração e estado resumido.
+- `PROJECT_ANALYSIS.md`: arquitetura, regras, riscos, dívida e decisões.
+- `.env.example`: contrato de configuração sem segredos.
+- testes: contratos executáveis que devem mudar apenas quando o comportamento mudar intencionalmente.
+
+Automação futura pode verificar comandos, links, estrutura e cobertura mínima, mas não substitui revisão humana de regras e riscos.
+
+## Informações ainda desconhecidas
+
+- Schema e dados reais do banco.
+- Índices, constraints ou correções manuais existentes.
+- Se `criar-adm.js` já foi executado em algum ambiente.
+- Versão oficial de Node.js em produção.
+- Processo supervisor, proxy reverso, TLS e topologia de deploy.
+- Conta e privilégios reais do banco.
+- Existência e qualidade dos backups.
+- Volume de usuários e dados.
+- Estratégia de logs e monitoramento externa.
+- Integrações mantidas fora do repositório.
+- Política oficial completa de cargos.
+- Requisitos futuros de clientes, O.S., chamados ou WMS.
+
+Esses pontos precisam ser confirmados antes de decisões que dependam do ambiente real.

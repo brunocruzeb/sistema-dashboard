@@ -1,0 +1,84 @@
+<aside class="w-64 bg-[#0f172a] border-r border-[#1e293b] min-h-screen flex flex-col p-4">
+    
+    <!-- Logo e Nome da Empresa -->
+    <div class="flex items-center justify-between px-2 py-4 mb-6">
+        <div class="flex items-center gap-3">
+            <img id="brand-logo" src="<%= logoUrl %>" alt="Logo" class="w-10 h-10 rounded-lg object-cover" onerror="this.src='https://via.placeholder.com/150';">
+            <div>
+                <span id="brand-name" class="text-white font-bold text-sm block"><%= nomeEmpresa %></span>
+                <span class="text-[#10b981] text-[10px] flex items-center gap-1">
+                    <i class="fas fa-circle text-[6px]"></i> <%= descricao %>
+                </span>
+            </div>
+        </div>
+    </div>
+
+<nav class="flex-1 space-y-1">
+    
+    <!-- Dashboard -->
+    <a href="/dashboard" class="flex items-center gap-3 px-4 py-3 rounded-lg text-[#94a3b8] hover:bg-[#1e293b]/50 hover:text-white transition">
+        <i class="fas fa-chart-pie"></i> Dashboard
+    </a>
+
+    <!-- Clientes (Direto, sem dropdown) -->
+    <div class="flex items-center justify-between px-4 py-3 rounded-lg text-[#94a3b8] hover:bg-[#1e293b]/50 hover:text-white transition">
+        <a href="/visualizar-clientes" class="flex items-center gap-3 flex-1">
+            <i class="fas fa-users"></i> Clientes
+        </a>
+        <a href="/cadastrar-cliente" title="Novo Cliente" class="hover:text-green-400 transition">
+            <i class="fas fa-plus-circle"></i>
+        </a>
+    </div>
+
+    <!-- O.S (Fixa) -->
+    <div class="flex items-center justify-between px-4 py-3 rounded-lg text-[#94a3b8] hover:bg-[#1e293b]/50 hover:text-white transition">
+        <a href="/listar-os" class="flex items-center gap-3 flex-1">
+            <i class="fas fa-file-invoice"></i> O.S
+        </a>
+        <a href="/nova-os" title="Nova O.S" class="hover:text-green-400 transition">
+            <i class="fas fa-plus-circle"></i>
+        </a>
+    </div>
+
+    <!-- Chamados (Fixa) -->
+    <div class="flex items-center justify-between px-4 py-3 rounded-lg text-[#94a3b8] hover:bg-[#1e293b]/50 hover:text-white transition">
+        <a href="/listar-chamados" class="flex items-center gap-3 flex-1">
+            <i class="fas fa-headset"></i> Chamados
+        </a>
+        <a href="/novo-chamado" title="Novo Chamado" class="hover:text-green-400 transition">
+            <i class="fas fa-plus-circle"></i>
+        </a>
+    </div>
+
+</nav>
+
+    <!-- Admin -->
+    <% if (cargoId === 1) { %>
+    <div class="px-4 py-2 text-[10px] uppercase text-[#475569] font-bold mt-4">Admin</div>
+    <a href="/gestao-usuarios" class="flex items-center gap-3 px-4 py-3 rounded-lg transition text-[#94a3b8] hover:bg-[#1e293b]/50 hover:text-white">
+        <i class="fas fa-user-shield"></i> Gestão de Acesso
+    </a>
+    <a href="/configuracoes" class="flex items-center gap-3 px-4 py-3 rounded-lg transition text-[#94a3b8] hover:bg-[#1e293b]/50 hover:text-white">
+        <i class="fas fa-cog"></i> Configurações
+    </a>
+    <% } %>
+
+    <!-- Rodapé -->
+    <div class="border-t border-[#1e293b] pt-4 mt-4 space-y-4">
+        <div class="flex items-center gap-3 px-2">
+            <i class="fas fa-user-circle text-3xl text-[#94a3b8]"></i>
+            <div class="flex flex-col">
+                <span class="text-white text-xs font-bold leading-tight"><%= nomeUsuario %></span>
+                <span class="text-[#475569] text-[10px] uppercase font-medium leading-tight">
+                    <% 
+                        const nomesCargos = {1: 'Administrador', 2: 'Gerente', 3: 'Atendente', 4: 'Técnico', 5: 'Pendente'};
+                    %>
+                    <%= nomesCargos[cargoId] || 'Usuário' %>
+                </span>
+            </div>
+        </div>
+        <a href="/logout" class="flex items-center gap-3 px-2 text-[#f87171] hover:text-red-400 transition text-sm">
+            <i class="fas fa-sign-out-alt"></i> Sair
+        </a>
+    </div>
+</aside>

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestão de Usuários - <%= nomeEmpresa %></title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome para os ícones -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <!-- Chamada do seu arquivo centralizado -->
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="bg-[#0f172a] text-white flex min-h-screen">
+
+    <%- include('partials/sidebar') %>
+
+    <main class="flex-1 p-8">
+        <header class="mb-8">
+            <h1 class="text-3xl font-bold">Gestão de Usuários</h1>
+            <p class="text-[#94a3b8] text-sm mt-1">Gerencie acessos, níveis e cargos da equipe.</p>
+        </header>
+
+        <!-- ABAS DE NAVEGAÇÃO -->
+        <%- include('partials/gestao-tabs', { active: 'pendentes' }) %>
+
+        <div class="bg-[#1e293b] rounded-xl shadow-lg p-6 border border-[#334155]">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="text-[#94a3b8] border-b border-[#334155] text-sm uppercase tracking-wider">
+                            <th class="py-4 px-6">Nome</th>
+                            <th class="py-4 px-6">E-mail</th>
+                            <th class="py-4 px-6 text-center">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody class="text-sm">
+                        <% if (pendentes && pendentes.length > 0) { %>
+                            <% pendentes.forEach(user => { %>
+                                <tr class="border-b border-[#334155] hover:bg-[#334155]/50 transition-colors">
+                                    <td class="py-4 px-6"><%= user.nome %></td>
+                                    <td class="py-4 px-6 text-[#cbd5e1]"><%= user.email %></td>
+                                    <td class="py-4 px-6 flex justify-center items-center gap-3">
+                                        <form action="/admin/aprovar-usuario" method="POST" class="flex items-center gap-2">
+                                            <input type="hidden" name="csrfToken" value="<%= typeof csrfToken === 'string' ? csrfToken : '' %>">
+                                            <input type="hidden" name="usuarioId" value="<%= user.id %>">
+                                            <select name="cargoId" required class="bg-[#0f172a] border border-[#334155] rounded-md px-3 py-1.5 text-white text-sm cursor-pointer hover:border-blue-500 transition-all">
+                                                <option value="" disabled selected>Selecionar Cargo...</option>
+                                                <% cargos.forEach(cargo => { %>
+                                                    <% if (cargo.nome.toLowerCase() !== 'sem permissão') { %>
+                                                        <option value="<%= cargo.id %>"><%= cargo.nome %></option>
+                                                    <% } %>
+                                                <% }); %>
+                                            </select>
+                                            <button type="submit" class="bg-green-600/20 text-green-400 border border-green-500/30 px-4 py-1.5 rounded-md hover:bg-green-600 hover:text-white transition-all font-medium">
+                                                Aprovar
+                                            </button>
+                                        </form>
+                                        <form action="/admin/recusar-usuario" method="POST" onsubmit="return confirm('Deseja realmente REJEITAR <%= user.nome %>?');">
+                                            <input type="hidden" name="csrfToken" value="<%= typeof csrfToken === 'string' ? csrfToken : '' %>">
+                                            <input type="hidden" name="usuarioId" value="<%= user.id %>">
+                                            <button type="submit" class="bg-red-600/20 text-red-400 border border-red-500/30 px-4 py-1.5 rounded-md hover:bg-red-600 hover:text-white transition-all font-medium">
+                                                Recusar
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            <% }); %>
+                        <% } else { %>
+                            <tr>
+                                <td colspan="3" class="py-10 text-center text-[#94a3b8]">Nenhum usuário pendente encontrado.</td>
+                            </tr>
+                        <% } %>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+</body>
+</html>

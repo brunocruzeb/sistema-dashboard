@@ -1,0 +1,50 @@
+# Dependências
+node_modules/
+
+# Variáveis de ambiente e segredos locais
+.env
+.env.*
+!.env.example
+
+# Logs e processos
+*.log
+logs/
+*.pid
+*.pid.lock
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Cobertura, testes e caches
+coverage/
+.nyc_output/
+.cache/
+.eslintcache
+
+# Builds e artefatos temporários
+dist/
+build/
+tmp/
+temp/
+*.tmp
+public/uploads/
+
+# Backups e exportações de banco
+*.sql
+*.sql.gz
+*.dump
+*.bak
+*.backup
+backups/
+
+# Arquivos de sistema e editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Artefato acidental existente no projeto
+ql -u root -p

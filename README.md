@@ -1,0 +1,275 @@
+# Sistema Dashboard
+
+Painel administrativo para uma empresa de assistência técnica, desenvolvido com Node.js, Express, EJS e MariaDB/MySQL.
+
+O sistema oferece autenticação, solicitação e aprovação de acesso, gerenciamento de cargos e personalização da identidade da empresa. Existem referências preliminares a clientes, ordens de serviço e chamados, mas esses módulos ainda não estão implementados no runtime.
+
+> **Estado do projeto:** aplicação em desenvolvimento e em refatoração incremental. Os principais fluxos já foram separados em módulos testáveis, preservando as 16 rotas e regras atuais.
+
+## Funcionalidades atuais
+
+- Login com regeneração segura da sessão e logout.
+- Bloqueio de login para usuários pendentes ou inativos.
+- Cadastro de usuários com cargo pendente.
+- Aprovação, recusa e alteração de cargos por administrador.
+- Proteção contra remoção do último administrador e alteração do próprio cargo administrativo.
+- Listagem de usuários pendentes e não pendentes.
+- Configuração de nome, descrição e logo da empresa.
+- Upload validado de logos PNG, JPEG e WebP.
+- Envio de e-mails de cadastro e aprovação quando o SMTP está configurado.
+- Início do fluxo de recuperação de senha, ainda incompleto.
+
+## Tecnologias
+
+- Node.js e CommonJS.
+- Express 5 e EJS.
+- MariaDB/MySQL com `mysql2`.
+- `express-session`.
+- bcrypt.
+- Nodemailer com Gmail.
+- Multer e Sharp para upload e processamento de logos.
+- Tailwind CSS e Font Awesome via CDN.
+- `node:test` para testes automatizados.
+
+## Arquitetura atual
+
+O projeto continua sendo um monólito Express renderizado no servidor, organizado em módulos de rotas por fluxo:
+
+```text
+index.js
+   |-- carrega banco e serviço de e-mail
+   |-- cria a aplicação
+   `-- abre a porta 3000
+          |
+          v
+src/app.js
+   |-- configura Express, sessão e views
+   |-- registra middlewares globais
+   |-- compõe as 16 rotas atuais
+   `-- recebe dependências por injeção
+          |
+          |-- src/middlewares/
+          |-- src/routes/
+          `-- src/services/
+```
+
+Importar `src/app.js` não inicia servidor e não importa nem conecta `db.js`. Isso permite montar a aplicação com dependências falsas em testes.
+
+## Estrutura principal
+
+```text
+.
+├── index.js                         # Bootstrap e app.listen(3000)
+├── db.js                            # Pool MariaDB/MySQL
+├── criar-adm.js                     # Bootstrap legado de schema e administrador
+├── src/
+│   ├── app.js                       # Fábrica da aplicação Express
+│   ├── middlewares/
+│   │   ├── autorizacao.js
+│   │   ├── contexto-views.js
+│   │   ├── csrf.js
+│   │   └── upload-logo.js
+│   ├── routes/
+│   │   ├── autenticacao.js
+│   │   ├── configuracoes.js
+│   │   └── gestao-usuarios.js
+│   └── services/
+│       ├── armazenamento-logo.js
+│       ├── email.js
+│       └── processamento-logo.js
+├── tests/                            # Testes unitários e de caracterização
+├── views/                            # Templates EJS
+├── .env.example                     # Nomes das variáveis de ambiente
+├── AGENTS.md                        # Regras de trabalho no projeto
+└── PROJECT_ANALYSIS.md              # Memória técnica detalhada
+```
+
+## Pré-requisitos
+
+- Node.js compatível com as dependências declaradas. A versão oficial do projeto ainda não foi fixada.
+- npm.
+- MariaDB ou MySQL.
+- Credenciais próprias e de privilégio mínimo para o banco.
+- Conta SMTP própria, caso o envio de e-mail seja habilitado.
+
+## Instalação
+
+```bash
+git clone https://github.com/brunocruzeb/sistema-dashboard.git
+cd sistema-dashboard
+npm install
+```
+
+As dependências usadas pela aplicação estão declaradas em `package.json` e resolvidas em `package-lock.json`.
+
+## Configuração
+
+A aplicação lê configurações diretamente do ambiente. O projeto não carrega `.env` automaticamente; o processo, hospedagem ou terminal deve exportar as variáveis antes de executar o Node.js.
+
+Use `.env.example` apenas como referência:
+
+```text
+NODE_ENV=development
+DB_HOST=localhost
+DB_PORT=3306
+DB_USER=
+DB_PASSWORD=
+DB_NAME=
+SESSION_SECRET=
+SMTP_USER=
+SMTP_PASS=
+SMTP_FROM=
+APP_BASE_URL=http://localhost:3000
+```
+
+Para Gmail:
+
+- `SMTP_USER` deve ser o endereço completo da conta;
+- `SMTP_PASS` deve ser uma senha de aplicativo, nunca a senha principal;
+- `SMTP_FROM` é opcional e define o remetente apresentado;
+- sem `SMTP_USER` e `SMTP_PASS`, a aplicação inicia com envio de e-mails desativado.
+
+Não coloque credenciais reais no repositório, em documentação, testes ou logs.
+
+## Banco de dados
+
+O runtime usa consultas parametrizadas nas tabelas `usuarios`, `cargos` e `configuracoes`.
+
+`db.js` ainda testa uma conexão ao ser importado pelo bootstrap. Importar apenas `src/app.js` não produz esse efeito.
+
+O arquivo `criar-adm.js` não é uma representação garantida do schema real e não deve ser executado automaticamente. Há divergências conhecidas entre o bootstrap e o runtime, incluindo:
+
+- `configuracoes_empresa` no bootstrap e `configuracoes` no runtime;
+- coluna `descricao` usada no runtime e ausente no bootstrap;
+- colunas de recuperação de senha ausentes no bootstrap;
+- SQL suspeito na chave estrangeira de `tecnico_id`.
+
+Antes de executar qualquer DDL ou migration:
+
+- obtenha autorização explícita;
+- faça backup;
+- confirme o ambiente;
+- compare com o schema vigente;
+- prepare rollback.
+
+## Execução
+
+Depois de configurar ambiente e banco:
+
+```bash
+node index.js
+```
+
+O servidor usa atualmente a porta fixa `3000`. Ainda não existe script `npm start` nem supervisor de produção documentado.
+
+## Rotas principais
+
+| Rota | Finalidade |
+|---|---|
+| `/login` | Autenticação |
+| `/cadastro` | Solicitação de acesso |
+| `/esqueci-senha` | Início da recuperação de senha |
+| `/dashboard` | Painel geral autenticado |
+| `/gestao-usuarios` | Usuários pendentes |
+| `/gestao-usuarios/ativos` | Usuários não pendentes |
+| `/configuracoes` | Identidade da empresa |
+| `/logout` | Encerramento da sessão |
+
+A interface ainda contém links para clientes, ordens de serviço, chamados e dashboards que não possuem rotas implementadas.
+
+## Testes e validação
+
+A suíte atual usa apenas recursos já instalados e não acessa banco, SMTP ou serviços compartilhados.
+
+Executar os testes:
+
+```bash
+npm test
+```
+
+Executar validação de sintaxe e testes:
+
+```bash
+npm run check
+```
+
+Estado da suíte em 14 de julho de 2026:
+
+- 83 testes aprovados;
+- caracterização das 16 rotas;
+- renderização e contratos essenciais das views;
+- autenticação e autorização dos middlewares;
+- regras de login, incluindo regeneração da sessão, cadastro e início da recuperação de senha;
+- transações, rollback e proteções da gestão administrativa;
+- atualização otimista e compensações do fluxo de configurações;
+- contexto global de empresa e usuário;
+- geração e validação de CSRF;
+- configuração e falhas do serviço de e-mail;
+- upload, transformação e armazenamento de logos;
+- criação da aplicação sem conectar ao banco ou abrir uma porta.
+
+Ainda faltam testes HTTP comportamentais completos, integração com banco isolado e validação de migrations.
+
+## Segurança e limitações conhecidas
+
+- O schema real do banco ainda não foi confirmado.
+- Não existem migrations versionadas.
+- A recuperação de senha não funciona de ponta a ponta.
+- O token de recuperação é armazenado diretamente e a resposta permite enumeração de e-mails.
+- A sessão ainda usa o `MemoryStore` padrão.
+- O login regenera o identificador da sessão após validar credenciais, cargo e status, sem preservar dados da sessão anterior.
+- Logout ainda é realizado por GET.
+- Operações públicas de login, cadastro e recuperação não possuem CSRF ou rate limiting.
+- O redirecionamento de alteração de cargo ainda aceita o header `Referer`.
+- Listagens não possuem paginação.
+- O diretório do CSS existente não corresponde ao diretório estático configurado.
+- O estado atual possui um baseline inicial auditado para revisão e rollback.
+
+## Refatoração incremental
+
+Já concluído:
+
+1. testes de caracterização;
+2. extração de CSRF;
+3. extração de autenticação e autorização;
+4. extração do contexto das views;
+5. separação do upload, processamento e armazenamento de logos;
+6. extração do serviço de e-mail;
+7. separação entre fábrica Express e `app.listen()`;
+8. extração de login, cadastro e recuperação para `src/routes/autenticacao.js`;
+9. extração da gestão administrativa para `src/routes/gestao-usuarios.js`;
+10. extração das configurações e coordenação de logos para `src/routes/configuracoes.js`;
+11. regeneração segura da sessão após login válido, com identidade gravada somente na nova sessão.
+
+Próximas etapas recomendadas:
+
+1. transformar logout em POST com CSRF em uma mudança independente;
+2. confirmar o schema real e criar migrations antes de completar a recuperação de senha;
+3. remover o efeito colateral de conexão de `db.js`;
+4. adicionar testes HTTP completos e integração com banco isolado;
+5. consolidar layouts e assets EJS posteriormente.
+
+## Manutenção da documentação
+
+A documentação não é atualizada automaticamente quando o código muda. Cada alteração deve revisar, conforme o impacto:
+
+- `README.md`, para uso, instalação e estado visível do projeto;
+- `PROJECT_ANALYSIS.md`, para arquitetura, riscos e decisões técnicas;
+- `.env.example`, quando houver nova configuração;
+- testes de caracterização, quando um contrato mudar intencionalmente.
+
+Uma automação futura pode verificar links, comandos ou divergências estruturais, mas decisões e riscos ainda exigem revisão humana.
+
+## Contribuição
+
+Antes de modificar o projeto:
+
+1. leia `PROJECT_ANALYSIS.md` e `AGENTS.md`;
+2. confira o estado do Git;
+3. trabalhe em uma alteração pequena;
+4. preserve consultas parametrizadas e autorização no backend;
+5. execute `npm run check`;
+6. revise os arquivos alterados;
+7. informe impacto, validações e limitações.
+
+Não inclua credenciais, dados reais, dumps ou backups em commits, issues ou respostas.

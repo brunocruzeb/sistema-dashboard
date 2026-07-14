@@ -1,0 +1,16 @@
+{
+  "scripts": {
+    "check": "node --check index.js && node --check db.js && node --check criar-adm.js && node --test tests",
+    "test": "node --test tests"
+  },
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "ejs": "^6.0.1",
+    "express": "^5.2.1",
+    "express-session": "^1.19.0",
+    "multer": "^2.2.0",
+    "mysql2": "^3.22.5",
+    "nodemailer": "^9.0.3",
+    "sharp": "^0.34.5"
+  }
+}

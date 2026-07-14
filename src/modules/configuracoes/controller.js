@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 
 function criarConfiguracoesController({
-    db,
+    repositorio,
     processarLogo,
     salvarLogoLocal,
     removerLogoLocal,
@@ -28,10 +28,9 @@ function criarConfiguracoesController({
         let novoArquivoUrl = null;
 
         try {
-            const [configuracoes] = await db.execute('SELECT nome_empresa, descricao, logo_url FROM configuracoes WHERE id = 1');
-            if (configuracoes.length === 0) return res.status(404).send('Configurações da empresa não encontradas.');
+            const configuracaoAtual = await repositorio.buscarConfiguracao();
+            if (!configuracaoAtual) return res.status(404).send('Configurações da empresa não encontradas.');
 
-            const configuracaoAtual = configuracoes[0];
             const logoAtualUrl = configuracaoAtual.logo_url;
 
             if (req.file) {
@@ -41,21 +40,14 @@ function criarConfiguracoesController({
             }
 
             if (novoArquivoUrl) {
-                const [resultado] = await db.execute(
-                    `UPDATE configuracoes
-                     SET nome_empresa = ?, descricao = ?, logo_url = ?
-                     WHERE id = 1 AND nome_empresa <=> ? AND descricao <=> ? AND logo_url <=> ?`,
-                    [
-                        nomeEmpresa,
-                        descricao,
-                        novoArquivoUrl,
-                        configuracaoAtual.nome_empresa,
-                        configuracaoAtual.descricao,
-                        logoAtualUrl
-                    ]
-                );
+                const linhasAfetadas = await repositorio.atualizarComLogo({
+                    nomeEmpresa,
+                    descricao,
+                    novaLogoUrl: novoArquivoUrl,
+                    configuracaoAtual
+                });
 
-                if (resultado.affectedRows === 0) {
+                if (linhasAfetadas === 0) {
                     await removerLogoLocal(novoArquivoUrl);
                     novoArquivoUrl = null;
                     return res.status(409).send('As configurações foram alteradas por outra operação. Recarregue a página e tente novamente.');
@@ -64,10 +56,7 @@ function criarConfiguracoesController({
                 novoArquivoUrl = null;
                 await removerLogoLocal(logoAtualUrl);
             } else {
-                await db.execute(
-                    'UPDATE configuracoes SET nome_empresa = ?, descricao = ? WHERE id = 1',
-                    [nomeEmpresa, descricao]
-                );
+                await repositorio.atualizarSemLogo({ nomeEmpresa, descricao });
             }
 
             return res.redirect('/configuracoes?sucesso=1');

@@ -28,7 +28,7 @@ test('mantém rotas responsáveis somente por URL, middleware e controller', () 
 });
 
 test('mantém o acesso SQL dos módulos extraídos restrito aos repositories', () => {
-    for (const modulo of ['autenticacao', 'gestao-usuarios']) {
+    for (const modulo of ['autenticacao', 'gestao-usuarios', 'configuracoes']) {
         const diretorioModulo = path.join(raizProjeto, 'src', 'modules', modulo);
         const controller = fs.readFileSync(path.join(diretorioModulo, 'controller.js'), 'utf8');
         const repository = fs.readFileSync(path.join(diretorioModulo, 'repository.js'), 'utf8');

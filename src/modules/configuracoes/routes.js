@@ -1,6 +1,7 @@
 const { verificarAdmin } = require('../../middlewares/autorizacao');
 const { verificarCsrf } = require('../../middlewares/csrf');
 const { criarConfiguracoesController } = require('./controller');
+const { criarConfiguracoesRepository } = require('./repository');
 
 function registrarRotasConfiguracoes(app, {
     db,
@@ -9,10 +10,11 @@ function registrarRotasConfiguracoes(app, {
     salvarLogoLocal,
     removerLogoLocal,
     cryptoApi,
-    logger = console
+    logger = console,
+    repositorio = criarConfiguracoesRepository({ db })
 } = {}) {
     const controller = criarConfiguracoesController({
-        db,
+        repositorio,
         processarLogo,
         salvarLogoLocal,
         removerLogoLocal,

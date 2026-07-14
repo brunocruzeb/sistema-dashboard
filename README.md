@@ -38,8 +38,10 @@ O projeto continua sendo um monólito Express renderizado no servidor, organizad
 ```text
 index.js
    |-- carrega banco e serviço de e-mail
+   |-- verifica a conexão explicitamente
    |-- cria a aplicação
-   `-- abre a porta 3000
+   |-- abre a porta 3000
+   `-- fecha servidor e pool em SIGINT/SIGTERM
           |
           v
 src/app.js
@@ -135,7 +137,7 @@ Não coloque credenciais reais no repositório, em documentação, testes ou log
 
 O runtime usa consultas parametrizadas nas tabelas `usuarios`, `cargos` e `configuracoes`.
 
-`db.js` ainda testa uma conexão ao ser importado pelo bootstrap. Importar apenas `src/app.js` não produz esse efeito.
+`db.js` cria o pool sem abrir conexão ao ser importado. O bootstrap verifica a conexão explicitamente antes de abrir a porta e encerra servidor e pool em `SIGINT` ou `SIGTERM`. Se a verificação falhar, a aplicação não inicia o servidor.
 
 O arquivo `criar-adm.js` não é uma representação garantida do schema real e não deve ser executado automaticamente. Há divergências conhecidas entre o bootstrap e o runtime, incluindo:
 
@@ -195,7 +197,7 @@ npm run check
 
 Estado da suíte em 14 de julho de 2026:
 
-- 86 testes aprovados;
+- 91 testes aprovados;
 - caracterização das 16 rotas;
 - renderização e contratos essenciais das views;
 - autenticação e autorização dos middlewares;
@@ -207,6 +209,7 @@ Estado da suíte em 14 de julho de 2026:
 - configuração e falhas do serviço de e-mail;
 - upload, transformação e armazenamento de logos;
 - criação da aplicação sem conectar ao banco ou abrir uma porta.
+- criação do pool sem conexão implícita, verificação sob demanda e encerramento explícito com dependências falsas.
 
 Ainda faltam testes HTTP comportamentais completos, integração com banco isolado e validação de migrations.
 
@@ -240,14 +243,14 @@ Já concluído:
 9. extração da gestão administrativa para `src/routes/gestao-usuarios.js`;
 10. extração das configurações e coordenação de logos para `src/routes/configuracoes.js`;
 11. regeneração segura da sessão após login válido, com identidade gravada somente na nova sessão;
-12. alteração do logout para POST com validação CSRF.
+12. alteração do logout para POST com validação CSRF;
+13. remoção da conexão implícita de `db.js` e explicitação do ciclo do pool no bootstrap.
 
 Próximas etapas recomendadas:
 
 1. confirmar o schema real e criar migrations antes de completar a recuperação de senha;
-2. remover o efeito colateral de conexão de `db.js`;
-3. adicionar testes HTTP completos e integração com banco isolado;
-4. consolidar layouts e assets EJS posteriormente.
+2. adicionar testes HTTP completos e integração com banco isolado;
+3. consolidar layouts e assets EJS posteriormente.
 
 ## Manutenção da documentação
 

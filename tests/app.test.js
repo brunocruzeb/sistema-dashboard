@@ -161,7 +161,11 @@ test('mantém listen apenas no ponto de entrada', () => {
     const raizProjeto = path.resolve(__dirname, '..');
     const codigoApp = fs.readFileSync(path.join(raizProjeto, 'src', 'app.js'), 'utf8');
     const codigoEntrada = fs.readFileSync(path.join(raizProjeto, 'index.js'), 'utf8');
+    const codigoBanco = fs.readFileSync(path.join(raizProjeto, 'db.js'), 'utf8');
 
     assert.doesNotMatch(codigoApp, /\.listen\s*\(/);
     assert.match(codigoEntrada, /app\.listen\(3000,/);
+    assert.match(codigoEntrada, /await db\.verificarConexao\(\)/);
+    assert.match(codigoEntrada, /await db\.encerrarConexoes\(\)/);
+    assert.doesNotMatch(codigoBanco, /\.getConnection\s*\(\s*\(/);
 });

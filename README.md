@@ -53,7 +53,7 @@ src/app.js
    |-- compõe as 16 rotas atuais
    `-- recebe dependências por injeção
           |
-          |-- src/modules/      # rota e controller agrupados por funcionalidade
+          |-- src/modules/      # rotas e controllers; persistência extraída por fluxo
           |-- src/middlewares/  # políticas HTTP compartilhadas
           `-- src/services/     # e-mail, imagem e armazenamento compartilhados
 ```
@@ -76,7 +76,7 @@ Importar `src/app.js` não inicia servidor nem carrega a infraestrutura de banco
 │   │   ├── csrf.js
 │   │   └── upload-logo.js
 │   ├── modules/
-│   │   ├── autenticacao/            # routes.js e controller.js
+│   │   ├── autenticacao/            # routes.js, controller.js e repository.js
 │   │   ├── configuracoes/            # routes.js e controller.js
 │   │   ├── gestao-usuarios/          # routes.js e controller.js
 │   │   └── navegacao/                # routes.js e controller.js
@@ -203,7 +203,7 @@ npm run check
 
 Estado da suíte em 14 de julho de 2026:
 
-- 101 testes aprovados;
+- 104 testes aprovados;
 - caracterização das 16 rotas;
 - renderização e contratos essenciais das views;
 - autenticação e autorização dos middlewares;
@@ -217,7 +217,7 @@ Estado da suíte em 14 de julho de 2026:
 - criação da aplicação sem conectar ao banco ou abrir uma porta;
 - criação do pool sem conexão implícita, verificação sob demanda e encerramento explícito com dependências falsas;
 - ordem e falhas da inicialização, além do encerramento por sinais, com bootstrap falso;
-- separação arquitetural entre composição, rotas e controllers;
+- separação arquitetural entre composição, rotas, controllers e o repositório de autenticação;
 - fluxo HTTP isolado de login, regeneração da sessão, logout com CSRF e autorização administrativa.
 
 Ainda falta ampliar os testes HTTP aos demais fluxos, além de integração com banco isolado e validação de migrations.
@@ -258,13 +258,18 @@ Já concluído:
 15. extração do ciclo do processo para `src/bootstrap.js` e do banco para `src/infrastructure/database.js`;
 16. substituição dos arquivos JavaScript legados da raiz por `src/server.js` e remoção do bootstrap inseguro de schema e administrador;
 17. extração dos controllers, redução das rotas a URL/middlewares e organização dos testes por responsabilidade;
-18. agrupamento vertical de rota e controller em `src/modules/<funcionalidade>/`, com testes correspondentes em `tests/modules/`.
+18. agrupamento vertical de rota e controller em `src/modules/<funcionalidade>/`, com testes correspondentes em `tests/modules/`;
+19. extração do SQL de autenticação para `src/modules/autenticacao/repository.js`, preservando consultas e comportamento.
 
 Próximas etapas recomendadas:
 
-1. confirmar o schema real e criar migrations antes de completar a recuperação de senha;
-2. ampliar testes HTTP aos demais fluxos e adicionar integração com banco isolado;
-3. consolidar layouts e assets EJS posteriormente.
+1. extrair o repositório de gestão de usuários, preservando a transação;
+2. extrair o repositório de configurações;
+3. criar serviços de aplicação somente para regras que ainda permanecerem grandes;
+4. confirmar o schema real e criar migrations antes de completar a recuperação de senha;
+5. ampliar testes HTTP aos demais fluxos e adicionar integração com banco isolado.
+
+A substituição do `MemoryStore` em produção permanece uma tarefa operacional crítica separada, pois depende da configuração e possivelmente de infraestrutura e dependência próprias.
 
 ## Manutenção da documentação
 

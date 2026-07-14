@@ -1,14 +1,16 @@
 const { criarAutenticacaoController } = require('./controller');
+const { criarAutenticacaoRepository } = require('./repository');
 
 function registrarRotasAutenticacao(app, {
     db,
     smtpConfigurado = false,
     enviarEmail = async () => false,
     env = process.env,
-    bcryptApi
+    bcryptApi,
+    repositorio = criarAutenticacaoRepository({ db })
 } = {}) {
     const controller = criarAutenticacaoController({
-        db,
+        repositorio,
         smtpConfigurado,
         enviarEmail,
         env,

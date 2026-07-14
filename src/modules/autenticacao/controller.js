@@ -11,7 +11,7 @@ function regenerarSessao(req) {
 }
 
 function criarAutenticacaoController({
-    db,
+    repositorio,
     smtpConfigurado = false,
     enviarEmail = async () => false,
     env = process.env,
@@ -24,13 +24,13 @@ function criarAutenticacaoController({
     async function autenticar(req, res) {
         const { email, senha } = req.body;
         try {
-            const [rows] = await db.execute('SELECT * FROM usuarios WHERE email = ?', [email]);
-            if (rows.length === 0 || !(await bcryptApi.compare(senha, rows[0].senha))) return res.redirect('/login?erro=Email+ou+senha+incorretos.');
-            if (rows[0].cargo_id === 5) return res.redirect('/login?erro=Seu+cadastro+ainda+está+aguardando+aprovação.');
-            if (rows[0].status === 'inativo') return res.redirect('/login?erro=Seu+acesso+está+inativo.');
+            const usuario = await repositorio.buscarUsuarioPorEmail(email);
+            if (!usuario || !(await bcryptApi.compare(senha, usuario.senha))) return res.redirect('/login?erro=Email+ou+senha+incorretos.');
+            if (usuario.cargo_id === 5) return res.redirect('/login?erro=Seu+cadastro+ainda+está+aguardando+aprovação.');
+            if (usuario.status === 'inativo') return res.redirect('/login?erro=Seu+acesso+está+inativo.');
             await regenerarSessao(req);
-            req.session.usuarioId = rows[0].id;
-            req.session.usuarioNome = rows[0].nome;
+            req.session.usuarioId = usuario.id;
+            req.session.usuarioNome = usuario.nome;
             return res.redirect('/dashboard');
         } catch {
             return res.redirect('/login');
@@ -50,12 +50,9 @@ function criarAutenticacaoController({
         const token = crypto.randomBytes(20).toString('hex');
 
         try {
-            const [result] = await db.execute(
-                'UPDATE usuarios SET reset_token = ?, reset_expires = DATE_ADD(NOW(), INTERVAL 1 HOUR) WHERE email = ?',
-                [token, email]
-            );
+            const linhasAfetadas = await repositorio.gravarTokenRecuperacao(email, token);
 
-            if (result.affectedRows === 0) {
+            if (linhasAfetadas === 0) {
                 return res.send('E-mail não encontrado.');
             }
 
@@ -84,17 +81,13 @@ function criarAutenticacaoController({
     async function cadastrar(req, res) {
         const { nome, email, senha } = req.body;
         try {
-            const [existing] = await db.execute('SELECT id FROM usuarios WHERE email = ?', [email]);
-            if (existing.length > 0) {
+            if (await repositorio.emailJaCadastrado(email)) {
                 return res.redirect('/cadastro?erro=Este+e-mail+já+está+em+uso.');
             }
 
             const hashSenha = await bcryptApi.hash(senha, 10);
 
-            await db.execute(
-                'INSERT INTO usuarios (nome, email, senha, cargo_id) VALUES (?, ?, ?, 5)',
-                [nome, email, hashSenha]
-            );
+            await repositorio.criarUsuarioPendente({ nome, email, hashSenha });
 
             await enviarEmail({
                 from: `"FD Técnicos" <${env.SMTP_FROM || env.SMTP_USER}>`,

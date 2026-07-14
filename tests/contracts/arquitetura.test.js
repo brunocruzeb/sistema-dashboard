@@ -27,6 +27,16 @@ test('mantém rotas responsáveis somente por URL, middleware e controller', () 
     }
 });
 
+test('mantém o acesso SQL de autenticação restrito ao repository', () => {
+    const diretorioAutenticacao = path.join(raizProjeto, 'src', 'modules', 'autenticacao');
+    const controller = fs.readFileSync(path.join(diretorioAutenticacao, 'controller.js'), 'utf8');
+    const repository = fs.readFileSync(path.join(diretorioAutenticacao, 'repository.js'), 'utf8');
+
+    assert.doesNotMatch(controller, /\bdb\.execute\s*\(/);
+    assert.doesNotMatch(controller, /\b(?:SELECT|INSERT|UPDATE|DELETE)\b/i);
+    assert.match(repository, /\bdb\.execute\s*\(/);
+});
+
 test('mantém declarações de endpoints fora da composição da aplicação', () => {
     const codigoApp = fs.readFileSync(path.join(raizProjeto, 'src', 'app.js'), 'utf8');
 

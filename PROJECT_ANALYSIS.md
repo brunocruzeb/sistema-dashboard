@@ -31,10 +31,11 @@ O projeto continua sendo um monólito, agora organizado por fluxos verticais:
 - `src/app.js` monta a aplicação Express e compõe os módulos;
 - rotas declaram somente URLs, middlewares e controllers;
 - controllers concentram a tradução HTTP e a coordenação dos fluxos;
+- o repositório de autenticação concentra o SQL desse módulo;
 - middlewares de segurança e contexto foram extraídos;
 - e-mail e fluxo de logos foram isolados;
 - a aplicação aceita dependências falsas em testes;
-- existem 101 testes automatizados aprovados.
+- existem 104 testes automatizados aprovados.
 
 O estado atual integra o primeiro baseline auditado do branch `main`, permitindo revisão e rollback das próximas mudanças incrementais.
 
@@ -59,7 +60,8 @@ Etapas concluídas:
 15. extração do ciclo do processo para `src/bootstrap.js` e do banco para `src/infrastructure/database.js`;
 16. remoção dos arquivos JavaScript legados da raiz e adoção de `src/server.js` como entrada única;
 17. extração dos controllers, redução das rotas a mapeamento HTTP e organização dos testes por responsabilidade;
-18. agrupamento vertical de rota e controller em `src/modules/<funcionalidade>/`, com testes correspondentes em `tests/modules/`.
+18. agrupamento vertical de rota e controller em `src/modules/<funcionalidade>/`, com testes correspondentes em `tests/modules/`;
+19. extração do SQL de autenticação para um repositório próprio, mantendo consultas, parâmetros e comportamento.
 
 Essas etapas preservaram as 16 rotas atuais, nomes de sessão, `res.locals`, SQL, mensagens e ordem dos middlewares.
 
@@ -126,7 +128,7 @@ Essa fronteira permite criar a aplicação em testes sem banco, rede ou porta ab
 6. O middleware de contexto consulta a configuração da empresa.
 7. Se há `usuarioId`, consulta cargo e status atuais.
 8. A rota aplica autorização e CSRF específicos e chama o controller.
-9. O controller executa o fluxo com banco, bcrypt, e-mail ou serviços de logo.
+9. O controller coordena o fluxo com repositório, banco, bcrypt, e-mail ou serviços de logo, conforme o módulo.
 10. A resposta renderiza EJS, redireciona ou envia texto/HTML.
 
 ### Fluxo de inicialização
@@ -158,6 +160,7 @@ Importar apenas `src/app.js` não produz conexão nem abertura de porta.
 |   |-- modules/
 |   |   |-- autenticacao/
 |   |   |   |-- controller.js
+|   |   |   |-- repository.js
 |   |   |   `-- routes.js
 |   |   |-- configuracoes/
 |   |   |   |-- controller.js
@@ -204,12 +207,12 @@ O arquivo não contém mais SQL de autenticação, gestão de usuários ou confi
 
 ### Módulos funcionais
 
-- `modules/autenticacao/`: associa login, cadastro e recuperação ao controller do fluxo.
+- `modules/autenticacao/`: associa login, cadastro e recuperação ao controller e ao repositório do fluxo.
 - `modules/gestao-usuarios/`: associa operações administrativas aos middlewares de administrador e CSRF antes do controller.
 - `modules/configuracoes/`: mantém autorização, upload e CSRF na ordem existente antes do controller.
 - `modules/navegacao/`: registra raiz, dashboard autenticado e logout com CSRF.
 
-Cada módulo mantém `routes.js` e `controller.js` próximos. As rotas não contêm SQL nem constroem respostas; elas preservam métodos, caminhos e ordem dos middlewares.
+Cada módulo mantém `routes.js` e `controller.js` próximos; autenticação também possui `repository.js`. As rotas não contêm SQL nem constroem respostas; elas preservam métodos, caminhos e ordem dos middlewares.
 
 ### Controllers
 
@@ -218,7 +221,11 @@ Cada módulo mantém `routes.js` e `controller.js` próximos. As rotas não cont
 - `modules/configuracoes/controller.js`: valida e coordena atualização otimista e compensação de logos.
 - `modules/navegacao/controller.js`: renderiza dashboard, redireciona a raiz e encerra a sessão.
 
-Os controllers recebem dependências por fábrica quando o fluxo precisa de banco, bcrypt, e-mail, filesystem ou geração aleatória. Eles continuam acoplados à API HTTP do Express; serviços permanecem independentes de `req` e `res`.
+Os controllers recebem dependências por fábrica quando o fluxo precisa de repositório, banco, bcrypt, e-mail, filesystem ou geração aleatória. O controller de autenticação não acessa mais `db` diretamente; ele continua responsável por HTTP, sessão, bcrypt, mensagens e redirecionamentos. Os controllers permanecem acoplados à API HTTP do Express; serviços e repositórios permanecem independentes de `req` e `res`.
+
+### Repositório de autenticação
+
+`modules/autenticacao/repository.js` concentra a busca parametrizada por e-mail, a gravação do token de recuperação, a verificação de duplicidade e a criação com cargo pendente. A extração preservou literalmente o SQL e seus parâmetros e não alterou schema nem dados.
 
 ### Middlewares
 
@@ -451,7 +458,7 @@ Scripts disponíveis:
 
 Estado atual:
 
-- 101 testes aprovados;
+- 104 testes aprovados;
 - nenhum teste exige banco real;
 - nenhum teste envia e-mail;
 - testes de logos usam memória ou diretório temporário;
@@ -477,6 +484,7 @@ Cobertura atual:
 - configuração do pool, ausência de conexão implícita, verificação sob demanda, propagação de falha e encerramento explícito;
 - ordem do bootstrap, registro de sinais e encerramento seguro diante de falhas do banco ou servidor;
 - contrato arquitetural que impede SQL e construção de respostas dentro das rotas;
+- contrato e testes do repositório que mantêm o SQL fora do controller de autenticação;
 - transação, rollback, proteção administrativa e e-mail posterior ao commit;
 - validação, update otimista e compensação de arquivos em configurações.
 
@@ -491,7 +499,7 @@ Limitações dos testes:
 
 ## Acoplamentos e organização restantes
 
-- Os controllers de autenticação, gestão e configurações ainda acessam `db` diretamente.
+- Os controllers de gestão e configurações ainda acessam `db` diretamente.
 - A regra transacional de cargos permanece dentro do controller de gestão de usuários e acoplada a respostas HTTP.
 - IDs `1`, `5` e registro de configuração `1` continuam implícitos.
 - Views dependem de um conjunto implícito de `res.locals`.
@@ -627,6 +635,7 @@ Manter o monólito modular atual, sem criar camadas vazias nem reescrever a apli
 |   |-- modules/
 |   |   |-- autenticacao/
 |   |   |   |-- controller.js
+|   |   |   |-- repository.js
 |   |   |   `-- routes.js
 |   |   |-- gestao-usuarios/
 |   |   |   |-- controller.js
@@ -641,15 +650,19 @@ Manter o monólito modular atual, sem criar camadas vazias nem reescrever a apli
 `-- views/
 ```
 
-O próximo ciclo deve separar regras dos controllers em serviços de aplicação e repositórios somente quando isso reduzir acoplamento real, sem criar camadas vazias. Ordem recomendada:
+O acesso SQL de autenticação já foi extraído. O próximo ciclo deve continuar incrementalmente, sem criar camadas vazias. Ordem recomendada:
 
-1. extrair o acesso SQL dos controllers por fluxo, preservando consultas e transações;
-2. confirmar o schema real e planejar migrations antes de completar a recuperação de senha;
-3. completar a recuperação com token armazenado de forma segura, expiração e uso único;
-4. ampliar testes HTTP aos demais fluxos e adicionar integração com banco isolado;
-5. consolidar views e assets em mudanças posteriores.
+1. extrair o repositório de gestão de usuários, preservando a transação atual;
+2. extrair o repositório de configurações;
+3. criar serviços de aplicação somente para regras que ainda permanecerem grandes;
+4. confirmar o schema real e planejar migrations antes de completar a recuperação de senha;
+5. completar a recuperação com token armazenado de forma segura, expiração e uso único;
+6. ampliar testes HTTP aos demais fluxos e adicionar integração com banco isolado;
+7. consolidar views e assets em mudanças posteriores.
 
 A regeneração de sessão e a mudança de logout foram concluídas em alterações independentes. A recuperação de senha deve permanecer em um diff separado porque modifica outro contrato de segurança.
+
+A substituição do `MemoryStore` em produção continua sendo uma prioridade operacional crítica separada, pois exige configuração e pode exigir infraestrutura e dependência próprias.
 
 ## Como trabalhar sem quebrar funcionalidades
 

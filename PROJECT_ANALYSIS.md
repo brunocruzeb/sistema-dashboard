@@ -32,7 +32,7 @@ O projeto continua sendo um monólito, agora organizado por fluxos verticais:
 - middlewares de segurança e contexto foram extraídos;
 - e-mail e fluxo de logos foram isolados;
 - a aplicação aceita dependências falsas em testes;
-- existem 91 testes automatizados aprovados.
+- existem 95 testes automatizados aprovados.
 
 O estado atual integra o primeiro baseline auditado do branch `main`, permitindo revisão e rollback das próximas mudanças incrementais.
 
@@ -52,7 +52,8 @@ Etapas concluídas:
 10. extração das configurações e coordenação de logos para `src/routes/configuracoes.js`;
 11. regeneração segura da sessão após login válido, com identidade gravada somente na nova sessão;
 12. alteração do logout para POST com validação CSRF;
-13. remoção da conexão implícita de `db.js` e explicitação do ciclo do pool no bootstrap.
+13. remoção da conexão implícita de `db.js` e explicitação do ciclo do pool no bootstrap;
+14. testes HTTP isolados de autenticação, sessão, CSRF e autorização.
 
 Essas etapas preservaram as 16 rotas atuais, nomes de sessão, `res.locals`, SQL, mensagens e ordem dos middlewares.
 
@@ -435,11 +436,11 @@ Scripts disponíveis:
 
 Estado atual:
 
-- 91 testes aprovados;
+- 95 testes aprovados;
 - nenhum teste exige banco real;
 - nenhum teste envia e-mail;
 - testes de logos usam memória ou diretório temporário;
-- a fábrica Express é criada sem conexão ou porta aberta.
+- a fábrica Express é criada sem conexão ou porta aberta;
 - a fábrica do cliente de banco usa dependências falsas e não conecta durante a construção.
 
 Cobertura atual:
@@ -457,14 +458,16 @@ Cobertura atual:
 - separação de `criarApp()` e `app.listen()`;
 - regras de login, incluindo ordem e falha da regeneração da sessão, cadastro e recuperação com dependências falsas;
 - método, token CSRF, destruição da sessão e redirecionamento do logout;
+- cadeia HTTP real de parser, cookie, regeneração de sessão, CSRF e autorização com banco falso;
 - configuração do pool, ausência de conexão implícita, verificação sob demanda, propagação de falha e encerramento explícito;
 - transação, rollback, proteção administrativa e e-mail posterior ao commit;
 - validação, update otimista e compensação de arquivos em configurações.
 
 Limitações dos testes:
 
-- ainda não exercitam requisições HTTP completas;
-- exercitam handlers diretamente, mas não a cadeia HTTP completa de sessão, parsers e middlewares;
+- a cobertura HTTP completa está limitada a autenticação, sessão, logout e autorização;
+- gestão administrativa, configurações, upload e recuperação ainda exercitam principalmente handlers isolados;
+- os testes HTTP usam banco falso e `MemoryStore`, não banco ou session store isolados de produção;
 - não usam banco isolado;
 - não verificam migrations;
 - não medem concorrência, carga ou comportamento de produção.
@@ -567,10 +570,9 @@ Botões e formulários não substituem autorização do backend. Campos CSRF dev
 
 ### Alta
 
-1. Adicionar testes comportamentais HTTP para autenticação e autorização.
-2. Adicionar validação estruturada e rate limiting.
-3. Restringir redirects a destinos internos.
-4. Criar tratamento de erros e logging consistentes.
+1. Adicionar validação estruturada e rate limiting.
+2. Restringir redirects a destinos internos.
+3. Criar tratamento de erros e logging consistentes.
 
 ### Média
 
@@ -610,7 +612,7 @@ O próximo ciclo deve separar correções de segurança em mudanças pequenas e 
 
 1. confirmar o schema real e planejar migrations antes de completar a recuperação de senha;
 2. completar a recuperação com token armazenado de forma segura, expiração e uso único;
-3. adicionar testes HTTP completos e integração com banco isolado;
+3. ampliar testes HTTP aos demais fluxos e adicionar integração com banco isolado;
 4. consolidar views e assets em mudanças posteriores.
 
 A regeneração de sessão e a mudança de logout foram concluídas em alterações independentes. A recuperação de senha deve permanecer em um diff separado porque modifica outro contrato de segurança.

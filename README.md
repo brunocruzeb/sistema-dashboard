@@ -197,7 +197,7 @@ npm run check
 
 Estado da suíte em 14 de julho de 2026:
 
-- 91 testes aprovados;
+- 95 testes aprovados;
 - caracterização das 16 rotas;
 - renderização e contratos essenciais das views;
 - autenticação e autorização dos middlewares;
@@ -208,10 +208,11 @@ Estado da suíte em 14 de julho de 2026:
 - geração e validação de CSRF;
 - configuração e falhas do serviço de e-mail;
 - upload, transformação e armazenamento de logos;
-- criação da aplicação sem conectar ao banco ou abrir uma porta.
-- criação do pool sem conexão implícita, verificação sob demanda e encerramento explícito com dependências falsas.
+- criação da aplicação sem conectar ao banco ou abrir uma porta;
+- criação do pool sem conexão implícita, verificação sob demanda e encerramento explícito com dependências falsas;
+- fluxo HTTP isolado de login, regeneração da sessão, logout com CSRF e autorização administrativa.
 
-Ainda faltam testes HTTP comportamentais completos, integração com banco isolado e validação de migrations.
+Ainda falta ampliar os testes HTTP aos demais fluxos, além de integração com banco isolado e validação de migrations.
 
 ## Segurança e limitações conhecidas
 
@@ -244,12 +245,13 @@ Já concluído:
 10. extração das configurações e coordenação de logos para `src/routes/configuracoes.js`;
 11. regeneração segura da sessão após login válido, com identidade gravada somente na nova sessão;
 12. alteração do logout para POST com validação CSRF;
-13. remoção da conexão implícita de `db.js` e explicitação do ciclo do pool no bootstrap.
+13. remoção da conexão implícita de `db.js` e explicitação do ciclo do pool no bootstrap;
+14. testes HTTP isolados de autenticação, sessão, CSRF e autorização.
 
 Próximas etapas recomendadas:
 
 1. confirmar o schema real e criar migrations antes de completar a recuperação de senha;
-2. adicionar testes HTTP completos e integração com banco isolado;
+2. ampliar testes HTTP aos demais fluxos e adicionar integração com banco isolado;
 3. consolidar layouts e assets EJS posteriormente.
 
 ## Manutenção da documentação

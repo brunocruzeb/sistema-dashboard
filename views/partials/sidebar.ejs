@@ -1,86 +1,104 @@
-<aside class="w-64 bg-[#0f172a] border-r border-[#1e293b] min-h-screen flex flex-col p-4">
-    
-    <!-- Logo e Nome da Empresa -->
-    <div class="flex items-center justify-between px-2 py-4 mb-6">
-        <div class="flex items-center gap-3">
-            <img id="brand-logo" src="<%= logoUrl %>" alt="Logo" class="w-10 h-10 rounded-lg object-cover" onerror="this.src='https://via.placeholder.com/150';">
-            <div>
-                <span id="brand-name" class="text-white font-bold text-sm block"><%= nomeEmpresa %></span>
-                <span class="text-[#10b981] text-[10px] flex items-center gap-1">
-                    <i class="fas fa-circle text-[6px]"></i> <%= descricao %>
-                </span>
-            </div>
+<%
+    const dashboardAtivo = typeof paginaAtiva !== 'undefined' && paginaAtiva === 'dashboard';
+    const gestaoAtiva = typeof paginaAtiva !== 'undefined' && paginaAtiva === 'gestao';
+    const configuracoesAtiva = typeof paginaAtiva !== 'undefined' && paginaAtiva === 'configuracoes';
+    const nomesCargos = {1: 'Administrador', 2: 'Gerente', 3: 'Atendente', 4: 'Técnico', 5: 'Pendente'};
+%>
+
+<aside class="app-sidebar" aria-label="Navegação principal">
+    <div class="app-brand">
+        <img
+            id="brand-logo"
+            src="<%= logoUrl %>"
+            alt="Logo de <%= nomeEmpresa %>"
+            class="app-brand-logo"
+            onerror="this.src='https://via.placeholder.com/150';"
+        >
+        <div class="app-brand-copy">
+            <span id="brand-name" class="app-brand-name"><%= nomeEmpresa %></span>
+            <span class="app-brand-description">
+                <span class="app-brand-status" aria-hidden="true"></span>
+                <%= descricao %>
+            </span>
         </div>
     </div>
 
-<nav class="flex-1 space-y-1">
-    
-    <!-- Dashboard -->
-    <a href="/dashboard" class="flex items-center gap-3 px-4 py-3 rounded-lg text-[#94a3b8] hover:bg-[#1e293b]/50 hover:text-white transition">
-        <i class="fas fa-chart-pie"></i> Dashboard
-    </a>
+    <nav class="app-primary-nav" aria-label="Módulos do sistema">
+        <a
+            href="/dashboard"
+            class="app-nav-link <%= dashboardAtivo ? 'is-active' : '' %>"
+            <%- dashboardAtivo ? 'aria-current="page"' : '' %>
+        >
+            <i class="fas fa-chart-pie" aria-hidden="true"></i>
+            <span>Dashboard</span>
+        </a>
 
-    <!-- Clientes (Direto, sem dropdown) -->
-    <div class="flex items-center justify-between px-4 py-3 rounded-lg text-[#94a3b8] hover:bg-[#1e293b]/50 hover:text-white transition">
-        <a href="/visualizar-clientes" class="flex items-center gap-3 flex-1">
-            <i class="fas fa-users"></i> Clientes
-        </a>
-        <a href="/cadastrar-cliente" title="Novo Cliente" class="hover:text-green-400 transition">
-            <i class="fas fa-plus-circle"></i>
-        </a>
-    </div>
+        <div class="app-nav-row">
+            <a href="/visualizar-clientes" class="app-nav-link">
+                <i class="fas fa-users" aria-hidden="true"></i>
+                <span>Clientes</span>
+            </a>
+            <a href="/cadastrar-cliente" title="Novo Cliente" aria-label="Novo Cliente" class="app-nav-add">
+                <i class="fas fa-plus-circle" aria-hidden="true"></i>
+            </a>
+        </div>
 
-    <!-- O.S (Fixa) -->
-    <div class="flex items-center justify-between px-4 py-3 rounded-lg text-[#94a3b8] hover:bg-[#1e293b]/50 hover:text-white transition">
-        <a href="/listar-os" class="flex items-center gap-3 flex-1">
-            <i class="fas fa-file-invoice"></i> O.S
-        </a>
-        <a href="/nova-os" title="Nova O.S" class="hover:text-green-400 transition">
-            <i class="fas fa-plus-circle"></i>
-        </a>
-    </div>
+        <div class="app-nav-row">
+            <a href="/listar-os" class="app-nav-link">
+                <i class="fas fa-file-invoice" aria-hidden="true"></i>
+                <span>O.S</span>
+            </a>
+            <a href="/nova-os" title="Nova O.S" aria-label="Nova O.S" class="app-nav-add">
+                <i class="fas fa-plus-circle" aria-hidden="true"></i>
+            </a>
+        </div>
 
-    <!-- Chamados (Fixa) -->
-    <div class="flex items-center justify-between px-4 py-3 rounded-lg text-[#94a3b8] hover:bg-[#1e293b]/50 hover:text-white transition">
-        <a href="/listar-chamados" class="flex items-center gap-3 flex-1">
-            <i class="fas fa-headset"></i> Chamados
-        </a>
-        <a href="/novo-chamado" title="Novo Chamado" class="hover:text-green-400 transition">
-            <i class="fas fa-plus-circle"></i>
-        </a>
-    </div>
+        <div class="app-nav-row">
+            <a href="/listar-chamados" class="app-nav-link">
+                <i class="fas fa-headset" aria-hidden="true"></i>
+                <span>Chamados</span>
+            </a>
+            <a href="/novo-chamado" title="Novo Chamado" aria-label="Novo Chamado" class="app-nav-add">
+                <i class="fas fa-plus-circle" aria-hidden="true"></i>
+            </a>
+        </div>
+    </nav>
 
-</nav>
-
-    <!-- Admin -->
     <% if (cargoId === 1) { %>
-    <div class="px-4 py-2 text-[10px] uppercase text-[#475569] font-bold mt-4">Admin</div>
-    <a href="/gestao-usuarios" class="flex items-center gap-3 px-4 py-3 rounded-lg transition text-[#94a3b8] hover:bg-[#1e293b]/50 hover:text-white">
-        <i class="fas fa-user-shield"></i> Gestão de Acesso
-    </a>
-    <a href="/configuracoes" class="flex items-center gap-3 px-4 py-3 rounded-lg transition text-[#94a3b8] hover:bg-[#1e293b]/50 hover:text-white">
-        <i class="fas fa-cog"></i> Configurações
-    </a>
+        <div class="app-sidebar-admin">
+            <div class="app-sidebar-label">Administração</div>
+            <a
+                href="/gestao-usuarios"
+                class="app-nav-link <%= gestaoAtiva ? 'is-active' : '' %>"
+                <%- gestaoAtiva ? 'aria-current="page"' : '' %>
+            >
+                <i class="fas fa-user-shield" aria-hidden="true"></i>
+                <span>Gestão de Acesso</span>
+            </a>
+            <a
+                href="/configuracoes"
+                class="app-nav-link <%= configuracoesAtiva ? 'is-active' : '' %>"
+                <%- configuracoesAtiva ? 'aria-current="page"' : '' %>
+            >
+                <i class="fas fa-cog" aria-hidden="true"></i>
+                <span>Configurações</span>
+            </a>
+        </div>
     <% } %>
 
-    <!-- Rodapé -->
-    <div class="border-t border-[#1e293b] pt-4 mt-4 space-y-4">
-        <div class="flex items-center gap-3 px-2">
-            <i class="fas fa-user-circle text-3xl text-[#94a3b8]"></i>
-            <div class="flex flex-col">
-                <span class="text-white text-xs font-bold leading-tight"><%= nomeUsuario %></span>
-                <span class="text-[#475569] text-[10px] uppercase font-medium leading-tight">
-                    <% 
-                        const nomesCargos = {1: 'Administrador', 2: 'Gerente', 3: 'Atendente', 4: 'Técnico', 5: 'Pendente'};
-                    %>
-                    <%= nomesCargos[cargoId] || 'Usuário' %>
-                </span>
+    <div class="app-account">
+        <div class="app-account-summary">
+            <i class="fas fa-user-circle app-account-icon" aria-hidden="true"></i>
+            <div class="app-account-copy">
+                <span class="app-account-name"><%= nomeUsuario %></span>
+                <span class="app-account-role"><%= nomesCargos[cargoId] || 'Usuário' %></span>
             </div>
         </div>
         <form action="/logout" method="POST">
             <input type="hidden" name="csrfToken" value="<%= typeof csrfToken === 'string' ? csrfToken : '' %>">
-            <button type="submit" class="flex items-center gap-3 px-2 text-[#f87171] hover:text-red-400 transition text-sm">
-                <i class="fas fa-sign-out-alt"></i> Sair
+            <button type="submit" class="app-logout-button">
+                <i class="fas fa-sign-out-alt" aria-hidden="true"></i>
+                <span>Sair</span>
             </button>
         </form>
     </div>

@@ -4,7 +4,7 @@ Painel administrativo para uma empresa de assistência técnica, desenvolvido co
 
 O sistema oferece autenticação, solicitação e aprovação de acesso, gerenciamento de cargos e personalização da identidade da empresa. Existem referências preliminares a clientes, ordens de serviço e chamados, mas esses módulos ainda não estão implementados no runtime.
 
-> **Estado do projeto:** aplicação em desenvolvimento e em refatoração incremental. Os principais fluxos já foram separados em módulos testáveis, preservando as 16 rotas e regras atuais.
+> **Estado do projeto:** aplicação em desenvolvimento e em evolução incremental. Os principais fluxos estão separados em módulos testáveis e o runtime possui 18 rotas.
 
 ## Funcionalidades atuais
 
@@ -17,7 +17,7 @@ O sistema oferece autenticação, solicitação e aprovação de acesso, gerenci
 - Configuração de nome, descrição e logo da empresa.
 - Upload validado de logos PNG, JPEG e WebP.
 - Envio de e-mails de cadastro e aprovação quando o SMTP está configurado.
-- Início do fluxo de recuperação de senha, ainda incompleto.
+- Recuperação de senha com token expirável, armazenado como hash e invalidado após o uso.
 
 ## Tecnologias
 
@@ -33,13 +33,16 @@ O sistema oferece autenticação, solicitação e aprovação de acesso, gerenci
 
 ## Arquitetura atual
 
-O projeto continua sendo um monólito Express renderizado no servidor, organizado em módulos de rotas por fluxo:
+O projeto continua sendo um monólito Express renderizado no servidor, organizado em módulos funcionais:
 
 ```text
-index.js
-   |-- carrega banco e serviço de e-mail
+src/server.js
+   `-- chama src/bootstrap.js
+          |
+          v
+src/bootstrap.js
+   |-- compõe banco, e-mail e aplicação
    |-- verifica a conexão explicitamente
-   |-- cria a aplicação
    |-- abre a porta 3000
    `-- fecha servidor e pool em SIGINT/SIGTERM
           |
@@ -47,39 +50,48 @@ index.js
 src/app.js
    |-- configura Express, sessão e views
    |-- registra middlewares globais
-   |-- compõe as 16 rotas atuais
+   |-- compõe as 18 rotas atuais
    `-- recebe dependências por injeção
           |
-          |-- src/middlewares/
-          |-- src/routes/
-          `-- src/services/
+          |-- src/modules/      # rotas e controllers; persistência extraída por fluxo
+          |-- src/middlewares/  # políticas HTTP compartilhadas
+          `-- src/services/     # e-mail, imagem e armazenamento compartilhados
 ```
 
-Importar `src/app.js` não inicia servidor e não importa nem conecta `db.js`. Isso permite montar a aplicação com dependências falsas em testes.
+Importar `src/app.js` não inicia servidor nem carrega a infraestrutura de banco. Isso permite montar a aplicação com dependências falsas em testes.
 
 ## Estrutura principal
 
 ```text
 .
-├── index.js                         # Bootstrap e app.listen(3000)
-├── db.js                            # Pool MariaDB/MySQL
-├── criar-adm.js                     # Bootstrap legado de schema e administrador
 ├── src/
+│   ├── server.js                    # Entrada mínima do processo
 │   ├── app.js                       # Fábrica da aplicação Express
+│   ├── bootstrap.js                 # Inicialização e encerramento do processo
+│   ├── infrastructure/
+│   │   └── database.js              # Pool e ciclo explícito do banco
 │   ├── middlewares/
 │   │   ├── autorizacao.js
 │   │   ├── contexto-views.js
 │   │   ├── csrf.js
 │   │   └── upload-logo.js
-│   ├── routes/
-│   │   ├── autenticacao.js
-│   │   ├── configuracoes.js
-│   │   └── gestao-usuarios.js
+│   ├── modules/
+│   │   ├── autenticacao/            # Rotas, controller, repository e utilitário de token
+│   │   ├── configuracoes/            # routes.js, controller.js e repository.js
+│   │   ├── gestao-usuarios/          # routes.js, controller.js, service.js e repository.js
+│   │   └── navegacao/                # routes.js e controller.js
 │   └── services/
 │       ├── armazenamento-logo.js
 │       ├── email.js
 │       └── processamento-logo.js
-├── tests/                            # Testes unitários e de caracterização
+├── migrations/                     # Migration SQL incremental e rollback correspondente
+├── tests/
+│   ├── contracts/                   # Arquitetura, rotas e views
+│   ├── infrastructure/              # Banco com dependências falsas
+│   ├── integration/                 # Aplicação Express isolada
+│   ├── middlewares/
+│   ├── modules/                     # Rotas e controllers testados por funcionalidade
+│   └── services/
 ├── views/                            # Templates EJS
 ├── .env.example                     # Nomes das variáveis de ambiente
 ├── AGENTS.md                        # Regras de trabalho no projeto
@@ -137,14 +149,9 @@ Não coloque credenciais reais no repositório, em documentação, testes ou log
 
 O runtime usa consultas parametrizadas nas tabelas `usuarios`, `cargos` e `configuracoes`.
 
-`db.js` cria o pool sem abrir conexão ao ser importado. O bootstrap verifica a conexão explicitamente antes de abrir a porta e encerra servidor e pool em `SIGINT` ou `SIGTERM`. Se a verificação falhar, a aplicação não inicia o servidor.
+`src/infrastructure/database.js` possui exports explícitos para o cliente, verificação e encerramento. `src/bootstrap.js` verifica a conexão antes de abrir a porta e encerra servidor e pool em `SIGINT` ou `SIGTERM`.
 
-O arquivo `criar-adm.js` não é uma representação garantida do schema real e não deve ser executado automaticamente. Há divergências conhecidas entre o bootstrap e o runtime, incluindo:
-
-- `configuracoes_empresa` no bootstrap e `configuracoes` no runtime;
-- coluna `descricao` usada no runtime e ausente no bootstrap;
-- colunas de recuperação de senha ausentes no bootstrap;
-- SQL suspeito na chave estrangeira de `tecnico_id`.
+Os antigos arquivos da raiz responsáveis pela entrada, pelo banco e pela criação de schema/administrador foram removidos. O projeto não possui seed ou criação automática de administrador. A migration incremental de recuperação de senha fica em `migrations/` com rollback correspondente e não é executada pelo bootstrap.
 
 Antes de executar qualquer DDL ou migration:
 
@@ -159,10 +166,10 @@ Antes de executar qualquer DDL ou migration:
 Depois de configurar ambiente e banco:
 
 ```bash
-node index.js
+npm start
 ```
 
-O servidor usa atualmente a porta fixa `3000`. Ainda não existe script `npm start` nem supervisor de produção documentado.
+O comando executa `node src/server.js`. O servidor usa atualmente a porta fixa `3000`; ainda não existe supervisor de produção documentado.
 
 ## Rotas principais
 
@@ -171,6 +178,8 @@ O servidor usa atualmente a porta fixa `3000`. Ainda não existe script `npm sta
 | `/login` | Autenticação |
 | `/cadastro` | Solicitação de acesso |
 | `/esqueci-senha` | Início da recuperação de senha |
+| `/redefinir-senha/:token` | Validação do link e formulário de nova senha |
+| `/redefinir-senha` | Redefinição da senha por POST |
 | `/dashboard` | Painel geral autenticado |
 | `/gestao-usuarios` | Usuários pendentes |
 | `/gestao-usuarios/ativos` | Usuários não pendentes |
@@ -197,11 +206,11 @@ npm run check
 
 Estado da suíte em 14 de julho de 2026:
 
-- 95 testes aprovados;
-- caracterização das 16 rotas;
+- 121 testes aprovados;
+- caracterização das 18 rotas;
 - renderização e contratos essenciais das views;
 - autenticação e autorização dos middlewares;
-- regras de login, incluindo regeneração da sessão, logout com CSRF, cadastro e início da recuperação de senha;
+- regras de login, incluindo regeneração da sessão, logout com CSRF, cadastro e recuperação completa de senha;
 - transações, rollback e proteções da gestão administrativa;
 - atualização otimista e compensações do fluxo de configurações;
 - contexto global de empresa e usuário;
@@ -210,16 +219,18 @@ Estado da suíte em 14 de julho de 2026:
 - upload, transformação e armazenamento de logos;
 - criação da aplicação sem conectar ao banco ou abrir uma porta;
 - criação do pool sem conexão implícita, verificação sob demanda e encerramento explícito com dependências falsas;
-- fluxo HTTP isolado de login, regeneração da sessão, logout com CSRF e autorização administrativa.
+- ordem e falhas da inicialização, além do encerramento por sinais, com bootstrap falso;
+- separação arquitetural entre composição, rotas, controllers e repositórios extraídos;
+- fluxo HTTP isolado de login, regeneração da sessão, logout com CSRF e autorização administrativa;
+- aprovação administrativa e atualizações de configurações, inclusive multipart e conflito otimista, pelo fluxo HTTP real;
+- validação, consumo único e troca de senha pelo fluxo HTTP real com banco falso.
 
-Ainda falta ampliar os testes HTTP aos demais fluxos, além de integração com banco isolado e validação de migrations.
+Ainda falta ampliar os testes HTTP aos caminhos administrativos restantes, além de integração com banco isolado e validação de migrations.
 
 ## Segurança e limitações conhecidas
 
-- O schema real do banco ainda não foi confirmado.
-- Não existem migrations versionadas.
-- A recuperação de senha não funciona de ponta a ponta.
-- O token de recuperação é armazenado diretamente e a resposta permite enumeração de e-mails.
+- A estrutura de `usuarios` foi confirmada e a migration de recuperação foi aplicada e verificada no banco configurado durante esta implementação, em 14 de julho de 2026. Outros ambientes ainda precisam aplicá-la explicitamente.
+- O projeto ainda não possui executor ou histórico automatizado de migrations.
 - A sessão ainda usa o `MemoryStore` padrão.
 - O login regenera o identificador da sessão após validar credenciais, cargo e status, sem preservar dados da sessão anterior.
 - O logout usa POST com token CSRF e destrói a sessão antes de redirecionar ao login.
@@ -240,19 +251,31 @@ Já concluído:
 5. separação do upload, processamento e armazenamento de logos;
 6. extração do serviço de e-mail;
 7. separação entre fábrica Express e `app.listen()`;
-8. extração de login, cadastro e recuperação para `src/routes/autenticacao.js`;
-9. extração da gestão administrativa para `src/routes/gestao-usuarios.js`;
-10. extração das configurações e coordenação de logos para `src/routes/configuracoes.js`;
+8. extração de login, cadastro e recuperação para um módulo próprio;
+9. extração da gestão administrativa para um módulo próprio;
+10. extração das configurações e coordenação de logos para um módulo próprio;
 11. regeneração segura da sessão após login válido, com identidade gravada somente na nova sessão;
 12. alteração do logout para POST com validação CSRF;
-13. remoção da conexão implícita de `db.js` e explicitação do ciclo do pool no bootstrap;
-14. testes HTTP isolados de autenticação, sessão, CSRF e autorização.
+13. remoção da conexão implícita do banco e explicitação do ciclo do pool no bootstrap;
+14. testes HTTP isolados de autenticação, sessão, CSRF e autorização;
+15. extração do ciclo do processo para `src/bootstrap.js` e do banco para `src/infrastructure/database.js`;
+16. substituição dos arquivos JavaScript legados da raiz por `src/server.js` e remoção do bootstrap inseguro de schema e administrador;
+17. extração dos controllers, redução das rotas a URL/middlewares e organização dos testes por responsabilidade;
+18. agrupamento vertical de rota e controller em `src/modules/<funcionalidade>/`, com testes correspondentes em `tests/modules/`;
+19. extração do SQL de autenticação para `src/modules/autenticacao/repository.js`, preservando consultas e comportamento;
+20. extração do SQL e do ciclo transacional de gestão de usuários para `src/modules/gestao-usuarios/repository.js`;
+21. extração do SQL de configurações para `src/modules/configuracoes/repository.js`, preservando a atualização otimista e as compensações de logo;
+22. extração das regras transacionais de alteração de cargo para `src/modules/gestao-usuarios/service.js`, sem dependência de HTTP;
+23. testes HTTP isolados de aprovação administrativa e configurações com formulário e multipart;
+24. recuperação completa de senha com token seguro, expiração, consumo único e migration reversível.
 
 Próximas etapas recomendadas:
 
-1. confirmar o schema real e criar migrations antes de completar a recuperação de senha;
-2. ampliar testes HTTP aos demais fluxos e adicionar integração com banco isolado;
-3. consolidar layouts e assets EJS posteriormente.
+1. adicionar integração com banco isolado e controle de histórico para validar migrations automaticamente;
+2. ampliar os caminhos HTTP administrativos restantes;
+3. reavaliar novos serviços somente quando regras futuras justificarem a camada.
+
+A substituição do `MemoryStore` em produção permanece uma tarefa operacional crítica separada, pois depende da configuração e possivelmente de infraestrutura e dependência próprias.
 
 ## Manutenção da documentação
 

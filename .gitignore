@@ -37,6 +37,8 @@ public/uploads/
 *.bak
 *.backup
 backups/
+!migrations/
+!migrations/*.sql
 
 # Arquivos de sistema e editores
 .DS_Store

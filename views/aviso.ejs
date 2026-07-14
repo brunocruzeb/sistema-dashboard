@@ -5,19 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><%= titulo %> - <%= empresa.nome_empresa %></title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="/css/style.css">
 </head>
-<body class="bg-zinc-950 text-zinc-100 min-h-screen flex items-center justify-center p-4">
-    <div class="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-2xl p-8 shadow-2xl text-center space-y-6">
-        <img src="<%= empresa.logo_url %>" alt="Logo" class="mx-auto w-16 h-16 object-contain">
-
-        <div class="space-y-2">
-            <h1 class="text-2xl font-bold tracking-tight text-white"><%= titulo %></h1>
-            <p class="text-sm text-zinc-400"><%= mensagem %></p>
-        </div>
-
-        <a href="/login" class="inline-block w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg text-sm transition">
-            Voltar para o Login
-        </a>
-    </div>
+<body class="auth-shell">
+    <main class="auth-card auth-card--message">
+        <img src="<%= empresa.logo_url %>" alt="Logo de <%= empresa.nome_empresa %>" class="auth-logo">
+        <h1 class="auth-title"><%= titulo %></h1>
+        <p class="auth-description"><%= mensagem %></p>
+        <a href="/login" class="ui-button ui-button--primary">Voltar para o login</a>
+    </main>
 </body>
 </html>

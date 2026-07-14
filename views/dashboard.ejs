@@ -8,30 +8,28 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="/css/style.css">
 </head>
-<body class="bg-[#0f172a] text-white flex min-h-screen">
+<body class="app-shell">
     
     <%- include('partials/sidebar') %>
 
     <!-- Conteúdo Principal -->
-    <main class="flex-1 p-8">
+    <main class="app-main">
+        <div class="app-content">
         
         <!-- Header Integrado -->
-        <% 
-            tituloPagina = 'Dashboardd';
-            subtituloPagina = 'GERAL'; 
-        %>
         <%- include('partials/header') %>
 
         <!-- Abas (Tabs) -->
         <%- include('partials/tabs') %>
         
         <!-- Área de Conteúdo -->
-        <div class="bg-[#1e293b] border border-[#334155] rounded-xl p-8 text-center text-[#94a3b8]">
+        <section class="ui-panel dashboard-surface" aria-label="Conteúdo do dashboard">
             <!-- O conteúdo do seu dashboard vai aqui -->
             <p>
 
 
             </p>
+        </section>
         </div>
     </main>
 

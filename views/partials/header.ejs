@@ -1,11 +1,9 @@
-<header class="mb-8">
-    <div class="flex items-end gap-4">
-        <!-- Título Dinâmico -->
-        <h1 class="text-3xl font-bold text-white"><%= tituloPagina || 'Dashboard' %></h1>
-        
-        <!-- Subtítulo / Descrição (opcional) -->
-        <span class="text-[#64748b] font-medium uppercase text-sm mb-1">
-            <%= subtituloPagina || 'Visão geral das operações' %>
-        </span>
+<header class="app-page-header">
+    <div>
+        <p class="app-page-eyebrow"><%= typeof subtituloPagina !== 'undefined' && subtituloPagina ? subtituloPagina : 'Visão geral' %></p>
+        <h1 class="app-page-title"><%= typeof tituloPagina !== 'undefined' && tituloPagina ? tituloPagina : 'Dashboard' %></h1>
+        <% if (typeof descricaoPagina !== 'undefined' && descricaoPagina) { %>
+            <p class="app-page-description"><%= descricaoPagina %></p>
+        <% } %>
     </div>
 </header>

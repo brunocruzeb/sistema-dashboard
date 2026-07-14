@@ -4,7 +4,7 @@
 
 Este documento registra o estado técnico do projeto em 14 de julho de 2026, após a modularização incremental dos principais fluxos. Ele deve ser atualizado quando uma mudança alterar arquitetura, contratos, riscos, configuração ou operação.
 
-A análise foi produzida pela leitura do repositório e por testes locais isolados. O banco não foi consultado, o servidor de produção não foi iniciado, nenhum e-mail real foi enviado e `criar-adm.js` não foi executado. Informações dependentes do ambiente real são apresentadas como incertezas.
+A análise foi produzida pela leitura do repositório, por testes locais isolados e pela consulta somente leitura dos metadados da tabela `usuarios`. Nenhum registro foi lido ou alterado, o servidor de produção não foi iniciado, nenhum e-mail real foi enviado e o bootstrap legado de schema e administrador não foi executado. Informações ainda dependentes do ambiente real são apresentadas como incertezas.
 
 ## Resumo executivo
 
@@ -19,20 +19,24 @@ O runtime implementa parcialmente:
 - listagem de usuários pendentes e não pendentes;
 - configuração de nome, descrição e logo da empresa;
 - e-mails de cadastro e aprovação;
-- início incompleto da recuperação de senha;
+- recuperação de senha com token expirável, hash e consumo único;
 - dashboard geral ainda sem conteúdo operacional.
 
-Clientes e ordens de serviço aparecem somente no bootstrap preliminar do banco e na navegação. Chamados aparecem apenas na interface. Esses itens não devem ser tratados como módulos funcionais.
+Clientes, ordens de serviço e chamados aparecem somente na navegação ou em referências históricas do bootstrap removido. Esses itens não devem ser tratados como módulos funcionais.
 
 O projeto continua sendo um monólito, agora organizado por fluxos verticais:
 
-- `index.js` é apenas o bootstrap;
+- `src/server.js` é apenas a entrada mínima do processo;
+- `src/bootstrap.js` coordena inicialização e encerramento;
 - `src/app.js` monta a aplicação Express e compõe os módulos;
-- autenticação, gestão de usuários e configurações possuem módulos de rotas próprios;
+- rotas declaram somente URLs, middlewares e controllers;
+- controllers concentram a tradução HTTP e a coordenação dos fluxos;
+- os repositórios de autenticação, gestão de usuários e configurações concentram o SQL desses módulos;
+- o serviço de gestão de usuários concentra as regras transacionais de alteração de cargo;
 - middlewares de segurança e contexto foram extraídos;
 - e-mail e fluxo de logos foram isolados;
 - a aplicação aceita dependências falsas em testes;
-- existem 95 testes automatizados aprovados.
+- existem 121 testes automatizados aprovados.
 
 O estado atual integra o primeiro baseline auditado do branch `main`, permitindo revisão e rollback das próximas mudanças incrementais.
 
@@ -47,15 +51,25 @@ Etapas concluídas:
 5. separação entre recepção multipart, processamento e armazenamento de logos;
 6. extração do serviço de e-mail com transporte injetável;
 7. separação entre criação da aplicação e abertura da porta;
-8. extração de login, cadastro e recuperação para `src/routes/autenticacao.js`;
-9. extração da gestão administrativa de usuários para `src/routes/gestao-usuarios.js`;
-10. extração das configurações e coordenação de logos para `src/routes/configuracoes.js`;
+8. extração de login, cadastro e recuperação para um módulo próprio;
+9. extração da gestão administrativa de usuários para um módulo próprio;
+10. extração das configurações e coordenação de logos para um módulo próprio;
 11. regeneração segura da sessão após login válido, com identidade gravada somente na nova sessão;
 12. alteração do logout para POST com validação CSRF;
-13. remoção da conexão implícita de `db.js` e explicitação do ciclo do pool no bootstrap;
-14. testes HTTP isolados de autenticação, sessão, CSRF e autorização.
+13. remoção da conexão implícita do banco e explicitação do ciclo do pool no bootstrap;
+14. testes HTTP isolados de autenticação, sessão, CSRF e autorização;
+15. extração do ciclo do processo para `src/bootstrap.js` e do banco para `src/infrastructure/database.js`;
+16. remoção dos arquivos JavaScript legados da raiz e adoção de `src/server.js` como entrada única;
+17. extração dos controllers, redução das rotas a mapeamento HTTP e organização dos testes por responsabilidade;
+18. agrupamento vertical de rota e controller em `src/modules/<funcionalidade>/`, com testes correspondentes em `tests/modules/`;
+19. extração do SQL de autenticação para um repositório próprio, mantendo consultas, parâmetros e comportamento;
+20. extração do SQL e do ciclo transacional de gestão de usuários para um repositório próprio;
+21. extração do SQL de configurações para um repositório próprio, preservando atualização otimista e compensações de arquivos;
+22. extração das regras transacionais de alteração de cargo para um serviço de aplicação independente de HTTP;
+23. testes HTTP isolados de aprovação administrativa e configurações, incluindo multipart e conflito otimista;
+24. conclusão da recuperação de senha com token armazenado como hash, expiração, uso único e migration reversível.
 
-Essas etapas preservaram as 16 rotas atuais, nomes de sessão, `res.locals`, SQL, mensagens e ordem dos middlewares.
+O runtime possui 18 rotas. As extrações preservaram os contratos existentes; a conclusão da recuperação adicionou duas rotas e substituiu a consulta legada que referenciava colunas inexistentes no schema real.
 
 ## Arquitetura atual
 
@@ -63,10 +77,13 @@ Essas etapas preservaram as 16 rotas atuais, nomes de sessão, `res.locals`, SQL
 Processo Node.js
    |
    v
-index.js
-   |-- importa db.js
+src/server.js
+   `-- chama src/bootstrap.js
+          |
+          v
+src/bootstrap.js
    |-- valida SESSION_SECRET
-   |-- cria serviço de e-mail
+   |-- compõe database, e-mail e aplicação
    |-- verifica a conexão explicitamente
    |-- chama criarApp(...)
    |-- app.listen(3000)
@@ -81,12 +98,11 @@ src/app.js
    |-- express-session
    |-- middlewares globais
    |-- compõe módulos de rotas
-   |-- rotas simples de raiz, dashboard e logout
    `-- middleware de erro
           |
-          |-- routes/autenticacao.js
-          |-- routes/gestao-usuarios.js
-          |-- routes/configuracoes.js
+          |-- modules/         rota e controller por funcionalidade
+          |-- middlewares/     políticas HTTP compartilhadas
+          |-- services/        e-mail, imagem e armazenamento compartilhados
           |
           |-- MariaDB/MySQL
           |-- Gmail SMTP
@@ -96,7 +112,7 @@ src/app.js
 
 ### Separação entre aplicação e processo
 
-`src/app.js` exporta `criarApp()` e não importa `db.js` nem chama `listen()`. A fábrica recebe:
+`src/app.js` exporta `criarApp()` e não importa a infraestrutura de banco nem chama `listen()`. A fábrica recebe:
 
 - pool ou banco compatível com a API usada;
 - estado e função de envio de e-mail;
@@ -106,7 +122,7 @@ src/app.js
 - middleware de upload;
 - processamento e armazenamento de logos.
 
-Essa fronteira permite criar a aplicação em testes sem banco, rede ou porta aberta. O bootstrap real continua em `index.js` para preservar `node index.js`.
+Essa fronteira permite criar a aplicação em testes sem banco, rede ou porta aberta. `src/server.js` fornece a entrada mínima, enquanto o bootstrap testável fica em `src/bootstrap.js`.
 
 ### Fluxo de uma requisição
 
@@ -117,13 +133,13 @@ Essa fronteira permite criar a aplicação em testes sem banco, rede ou porta ab
 5. `garantirCsrfToken` cria token para usuário autenticado quando necessário.
 6. O middleware de contexto consulta a configuração da empresa.
 7. Se há `usuarioId`, consulta cargo e status atuais.
-8. A rota aplica autorização e CSRF específicos.
-9. O handler executa SQL, bcrypt, e-mail ou serviços de logo.
+8. A rota aplica autorização e CSRF específicos e chama o controller.
+9. O controller coordena o fluxo com repositório, banco, bcrypt, e-mail ou serviços de logo, conforme o módulo.
 10. A resposta renderiza EJS, redireciona ou envia texto/HTML.
 
 ### Fluxo de inicialização
 
-Importar `index.js` cria o pool por meio de `db.js`, mas a construção não abre conexão. O bootstrap valida a sessão, cria o serviço de e-mail, verifica a conexão explicitamente e somente então monta a aplicação e abre a porta 3000. Falhas de verificação impedem o `listen()` e tentam encerrar o pool.
+`src/server.js` apenas chama a inicialização exportada por `src/bootstrap.js`. O bootstrap valida a sessão e usa os exports explícitos de `src/infrastructure/database.js`; o cliente padrão é criado de forma lazy, a conexão é verificada e somente então a aplicação é montada e a porta 3000 é aberta. Falhas de verificação impedem o `listen()` e tentam encerrar o pool.
 
 Após iniciar, o bootstrap trata `SIGINT` e `SIGTERM`, fecha primeiro o servidor HTTP e depois o pool. Se o fechamento do servidor falhar, o encerramento do pool ainda é tentado.
 
@@ -133,36 +149,53 @@ Importar apenas `src/app.js` não produz conexão nem abertura de porta.
 
 ```text
 .
-|-- index.js
-|-- db.js
-|-- criar-adm.js
 |-- package.json
 |-- package-lock.json
 |-- .env.example
 |-- src/
+|   |-- server.js
 |   |-- app.js
+|   |-- bootstrap.js
+|   |-- infrastructure/
+|   |   `-- database.js
 |   |-- middlewares/
 |   |   |-- autorizacao.js
 |   |   |-- contexto-views.js
 |   |   |-- csrf.js
 |   |   `-- upload-logo.js
-|   |-- routes/
-|   |   |-- autenticacao.js
-|   |   |-- configuracoes.js
-|   |   `-- gestao-usuarios.js
+|   |-- modules/
+|   |   |-- autenticacao/
+|   |   |   |-- controller.js
+|   |   |   |-- repository.js
+|   |   |   `-- routes.js
+|   |   |-- configuracoes/
+|   |   |   |-- controller.js
+|   |   |   |-- repository.js
+|   |   |   `-- routes.js
+|   |   |-- gestao-usuarios/
+|   |   |   |-- controller.js
+|   |   |   |-- repository.js
+|   |   |   |-- service.js
+|   |   |   `-- routes.js
+|   |   `-- navegacao/
+|   |       |-- controller.js
+|   |       `-- routes.js
 |   `-- services/
 |       |-- armazenamento-logo.js
 |       |-- email.js
 |       `-- processamento-logo.js
 |-- tests/
+|   |-- contracts/
+|   |-- infrastructure/
+|   |-- integration/
+|   |-- middlewares/
+|   |-- modules/
+|   `-- services/
 `-- views/
 ```
 
 ### Arquivos da raiz
 
-- `index.js`: composição da infraestrutura real e `app.listen(3000)`.
-- `db.js`: valida ambiente, cria pool `mysql2` sem conectar, preserva a API Promise e expõe verificação e encerramento explícitos.
-- `criar-adm.js`: mistura DDL, seed de cargos, estruturas preliminares e criação do administrador.
 - `package.json`: dependências e scripts `test` e `check`.
 - `package-lock.json`: versões resolvidas das dependências declaradas.
 - `.env.example`: nomes de variáveis, sem valores secretos.
@@ -177,18 +210,45 @@ Monta e compõe a aplicação:
 - configuração Express e sessão;
 - middlewares globais de CSRF e contexto das views;
 - injeção das dependências nos módulos de rotas;
-- rotas simples `/`, `/dashboard` e `/logout`;
 - tratamento final de erros.
 
 O arquivo não contém mais SQL de autenticação, gestão de usuários ou configurações. Ele permanece como raiz de composição para preservar a criação isolada da aplicação e a ordem global dos middlewares.
 
-### Rotas por fluxo
+### Módulos funcionais
 
-- `routes/autenticacao.js`: registra login, cadastro e início da recuperação de senha, recebendo banco, bcrypt, ambiente e envio de e-mail por injeção.
-- `routes/gestao-usuarios.js`: registra aprovação, recusa, alteração de cargo e listagens administrativas; contém a regra transacional que protege o próprio cargo e o último administrador.
-- `routes/configuracoes.js`: registra leitura e atualização das configurações; coordena upload, processamento, armazenamento e compensação de logos.
+- `modules/autenticacao/`: associa login, cadastro e recuperação ao controller e ao repositório do fluxo.
+- `modules/gestao-usuarios/`: associa operações administrativas aos middlewares de administrador e CSRF, usa repositório transacional próprio e delega regras de alteração de cargo a um serviço de aplicação.
+- `modules/configuracoes/`: mantém autorização, upload e CSRF na ordem existente antes do controller e usa repositório próprio.
+- `modules/navegacao/`: registra raiz, dashboard autenticado e logout com CSRF.
 
-Os módulos preservam os métodos e caminhos originais e continuam usando os middlewares de autorização e CSRF no backend.
+Cada módulo mantém `routes.js` e `controller.js` próximos; os três fluxos persistentes também possuem `repository.js`. As rotas não contêm SQL nem constroem respostas; elas preservam métodos, caminhos e ordem dos middlewares.
+
+### Controllers
+
+- `modules/autenticacao/controller.js`: responde por login, regeneração da sessão, cadastro, solicitação e conclusão da recuperação.
+- `modules/gestao-usuarios/controller.js`: coordena listagens, recusa e tradução HTTP da alteração de cargos.
+- `modules/configuracoes/controller.js`: valida e coordena atualização otimista e compensação de logos.
+- `modules/navegacao/controller.js`: renderiza dashboard, redireciona a raiz e encerra a sessão.
+
+Os controllers recebem dependências por fábrica quando o fluxo precisa de serviço, repositório, bcrypt, e-mail, filesystem ou geração aleatória. Os controllers dos três fluxos persistentes não acessam mais `db` diretamente; continuam responsáveis por HTTP, sessão, mensagens, redirecionamentos e compensações externas. Os controllers permanecem acoplados à API HTTP do Express; serviços e repositórios permanecem independentes de `req` e `res`.
+
+### Repositório de autenticação
+
+`modules/autenticacao/repository.js` concentra a busca parametrizada por e-mail, a gravação e validação do hash do token, a atualização atômica da nova senha, a verificação de duplicidade e a criação com cargo pendente. `token-recuperacao.js` concentra geração, formato e SHA-256 do token. O token apresentado ao usuário não é persistido diretamente.
+
+### Repositório de gestão de usuários
+
+`modules/gestao-usuarios/repository.js` concentra bloqueios, consultas, atualização de cargo, recusa de pendente, listagens e o ciclo de conexão, commit, rollback e liberação. As regras administrativas são coordenadas pelo serviço; validação de entrada, respostas HTTP e envio de e-mail posterior ao commit permanecem no controller.
+
+### Repositório de configurações
+
+`modules/configuracoes/repository.js` concentra a busca do registro fixo `id = 1`, a atualização sem logo e a atualização otimista com comparação dos valores anteriores. Processamento, armazenamento, compensação do novo arquivo e remoção da logo antiga após sucesso permanecem no controller e nos serviços de logo.
+
+### Serviço de gestão de usuários
+
+`modules/gestao-usuarios/service.js` concentra busca e validação transacionais de usuário e cargo, proteção contra alteração do próprio cargo administrativo e proteção do último administrador. O serviço retorna resultados independentes de HTTP; validação de entrada, mensagens, status, sessão, redirecionamento e e-mail posterior ao commit permanecem no controller.
+
+A avaliação não identificou benefício atual em criar serviços para autenticação ou configurações: os fluxos de autenticação já são pequenos e separados, enquanto configurações mantém uma coordenação coesa de processamento e compensação de arquivos. Novos serviços devem surgir somente quando regras futuras justificarem a camada.
 
 ### Middlewares
 
@@ -208,7 +268,7 @@ Os módulos preservam os métodos e caminhos originais e continuam usando os mid
 - `login.ejs`: autenticação.
 - `cadastro.ejs`: solicitação de acesso.
 - `esqueci-senha.ejs`: início da recuperação.
-- `resetar-senha.ejs`: formulário órfão, ainda sem rota.
+- `resetar-senha.ejs`: validação e formulário de definição da nova senha.
 - `aviso.ejs`: confirmação de cadastro.
 - `dashboard.ejs`: dashboard geral vazio.
 - `configuracoes.ejs`: identidade e upload de logo.
@@ -251,6 +311,8 @@ O frontend ainda depende de Tailwind, Font Awesome e placeholder por URLs extern
 | POST | `/login` | Pública | Autentica e grava sessão |
 | GET | `/esqueci-senha` | Pública | Renderiza solicitação |
 | POST | `/esqueci-senha` | Pública | Cria token e tenta enviar e-mail |
+| GET | `/redefinir-senha/:token` | Token de recuperação | Valida token e renderiza nova senha |
+| POST | `/redefinir-senha` | Token de recuperação | Valida e atualiza a senha, consumindo o token |
 | GET | `/cadastro` | Pública | Renderiza cadastro |
 | POST | `/cadastro` | Pública | Cria usuário pendente |
 | POST | `/admin/alterar-cargo` | Administrador + CSRF | Altera cargo |
@@ -265,8 +327,6 @@ O frontend ainda depende de Tailwind, Font Awesome e placeholder por URLs extern
 
 ### Links sem rota correspondente
 
-- `/redefinir-senha/:token`;
-- `/resetar-senha`;
 - `/visualizar-clientes`;
 - `/cadastrar-cliente`;
 - `/listar-os`;
@@ -317,12 +377,13 @@ Exclui somente quando o ID existe e o usuário ainda possui `cargo_id = 5`.
 ### Recuperação de senha
 
 - Requer SMTP configurado.
-- Gera 20 bytes aleatórios em hexadecimal.
-- Armazena token e expiração de uma hora.
+- Gera 32 bytes aleatórios em hexadecimal.
+- Persiste somente o SHA-256 do token e uma expiração de uma hora.
 - Usa `APP_BASE_URL` ou `http://localhost:3000`.
-- Informa quando o e-mail não existe.
-
-O fluxo continua incompleto porque não há rota para consumir o token ou atualizar a senha. O token é armazenado diretamente e não existe lógica de uso único.
+- Responde de forma idêntica para e-mail existente ou ausente.
+- Invalida o token se o envio falhar.
+- Exige senha confirmada de 8 a 72 bytes e cria o hash com bcrypt de custo 10.
+- Atualiza a senha e limpa token e expiração na mesma consulta condicionada à validade, impedindo reutilização.
 
 ### Configurações e logos
 
@@ -339,11 +400,11 @@ O fluxo continua incompleto porque não há rota para consumir o token ou atuali
 
 ### Acesso
 
-`db.js` exige `DB_USER`, `DB_PASSWORD` e `DB_NAME`. Host e porta possuem defaults `localhost` e `3306`. O pool possui limite de 10 conexões e fila sem limite.
+`src/infrastructure/database.js` exige `DB_USER`, `DB_PASSWORD` e `DB_NAME`. Host e porta possuem defaults `localhost` e `3306`. O pool possui limite de 10 conexões e fila sem limite.
 
 As credenciais não estão hardcoded no código atual. A conta e seus privilégios dependem do ambiente real e não foram verificados.
 
-Criar o cliente não abre conexão. `index.js` chama a verificação antes do `listen()` e encerra o pool durante o desligamento. `criar-adm.js` continua compatível com a API Promise exportada e não foi alterado.
+Criar o cliente não abre conexão. `src/bootstrap.js` chama a verificação antes do `listen()` e encerra o pool durante o desligamento. Não existe adaptador legado na raiz: os consumidores do runtime recebem o cliente explicitamente pela composição da aplicação.
 
 As consultas de runtime observadas são parametrizadas.
 
@@ -353,26 +414,13 @@ As consultas de runtime observadas são parametrizadas.
 - `cargos`;
 - `configuracoes`.
 
-### Tabelas definidas no bootstrap
+### Provisionamento do schema
 
-- `cargos`;
-- `usuarios`;
-- `configuracoes_empresa`;
-- `clientes`;
-- `ordens_servico`;
-- `os_servicos`;
-- `os_anexos`.
+O bootstrap legado que misturava DDL, seeds e criação de administrador foi removido. Ele divergia das consultas do runtime e não constituía uma fonte confiável do schema.
 
-### Divergências conhecidas
+A tabela `usuarios` foi inspecionada em modo somente leitura em 14 de julho de 2026. Ela não possuía colunas de recuperação, embora a consulta legada referenciasse `reset_token` e `reset_expires`. Após backup, a migration `20260714_001_adiciona_recuperacao_senha.sql` foi aplicada ao banco configurado durante a implementação e foram verificados `reset_token_hash`, `reset_expires_at` e o índice único do hash. Outros ambientes ainda precisam executar a migration explicitamente. Existe rollback correspondente, que não foi executado.
 
-1. Runtime usa `configuracoes`; bootstrap cria `configuracoes_empresa`.
-2. Runtime usa `descricao`; bootstrap não cria essa coluna.
-3. Runtime usa `reset_token` e `reset_expires`; bootstrap não cria essas colunas.
-4. A chave estrangeira de `tecnico_id` possui uma barra invertida suspeita antes de `REFERENCES`.
-5. Não existem migrations incrementais ou controle de versão do schema.
-6. O bootstrap cria um administrador e falha por duplicidade caso o e-mail já exista.
-
-O bootstrap atual inclui os cargos 1 a 5 e recebe dados do administrador por ambiente. Mesmo assim, ele não deve ser tratado como schema confiável sem comparação com o banco real.
+O projeto não possui seeds, criação automática de administrador nem executor de migrations. DDL continua dependendo de backup, revisão do ambiente e autorização explícita.
 
 ## Sessões e segurança
 
@@ -398,7 +446,6 @@ O bootstrap atual inclui os cargos 1 a 5 e recebe dados do administrador por amb
 - Login, cadastro e recuperação não possuem rate limiting.
 - Operações públicas mutáveis não possuem CSRF.
 - Recuperação permite enumeração de e-mail.
-- Token de recuperação é armazenado diretamente.
 - `Referer` é usado como destino de redirecionamento administrativo.
 - Não há Helmet, CSP completa ou política de URLs externas.
 - Não há auditoria de ações administrativas.
@@ -432,11 +479,11 @@ Não há evidência de ERP, pagamentos, emissão fiscal, transportadoras, webhoo
 Scripts disponíveis:
 
 - `npm test`: executa `node --test tests`.
-- `npm run check`: valida sintaxe dos arquivos críticos da raiz e executa a suíte.
+- `npm run check`: valida a sintaxe da entrada, do bootstrap e da infraestrutura de banco e executa a suíte.
 
 Estado atual:
 
-- 95 testes aprovados;
+- 121 testes aprovados;
 - nenhum teste exige banco real;
 - nenhum teste envia e-mail;
 - testes de logos usam memória ou diretório temporário;
@@ -445,7 +492,7 @@ Estado atual:
 
 Cobertura atual:
 
-- mapa das 16 rotas;
+- mapa das 18 rotas;
 - contratos e renderização das views;
 - visibilidade administrativa na sidebar;
 - autenticação e autorização dos middlewares;
@@ -456,17 +503,23 @@ Cobertura atual:
 - PNG, JPEG, WebP, redimensionamento e arquivos inválidos;
 - gravação exclusiva e remoção segura de logos;
 - separação de `criarApp()` e `app.listen()`;
-- regras de login, incluindo ordem e falha da regeneração da sessão, cadastro e recuperação com dependências falsas;
+- regras de login, incluindo ordem e falha da regeneração da sessão, cadastro e recuperação completa com dependências falsas;
 - método, token CSRF, destruição da sessão e redirecionamento do logout;
 - cadeia HTTP real de parser, cookie, regeneração de sessão, CSRF e autorização com banco falso;
+- cadeia HTTP de aprovação administrativa e configurações, incluindo upload multipart e compensação em conflito otimista;
+- cadeia HTTP de validação e consumo único do token de recuperação;
 - configuração do pool, ausência de conexão implícita, verificação sob demanda, propagação de falha e encerramento explícito;
+- ordem do bootstrap, registro de sinais e encerramento seguro diante de falhas do banco ou servidor;
+- contrato arquitetural que impede SQL e construção de respostas dentro das rotas;
+- contratos e testes dos repositórios que mantêm SQL e ciclo transacional fora dos controllers extraídos;
+- contrato e testes do serviço de gestão de usuários independente de HTTP;
 - transação, rollback, proteção administrativa e e-mail posterior ao commit;
 - validação, update otimista e compensação de arquivos em configurações.
 
 Limitações dos testes:
 
-- a cobertura HTTP completa está limitada a autenticação, sessão, logout e autorização;
-- gestão administrativa, configurações, upload e recuperação ainda exercitam principalmente handlers isolados;
+- a cobertura HTTP inclui autenticação, sessão, logout, autorização, aprovação administrativa e caminhos centrais de configurações;
+- recusa, listagens e outros erros administrativos ainda são exercitados principalmente em testes isolados;
 - os testes HTTP usam banco falso e `MemoryStore`, não banco ou session store isolados de produção;
 - não usam banco isolado;
 - não verificam migrations;
@@ -474,16 +527,13 @@ Limitações dos testes:
 
 ## Acoplamentos e organização restantes
 
-- Os handlers dos módulos de rotas ainda acessam `db` diretamente.
-- A regra transacional de cargos permanece dentro do módulo de gestão de usuários e acoplada a respostas HTTP.
-- As rotas simples `/`, `/dashboard` e `/logout` permanecem registradas diretamente em `src/app.js`.
 - IDs `1`, `5` e registro de configuração `1` continuam implícitos.
 - Views dependem de um conjunto implícito de `res.locals`.
 - E-mail ainda é aguardado dentro da requisição.
 - Configurações são consultadas em toda requisição que alcança o middleware.
 - Cargo e status são consultados em toda requisição autenticada.
 - Regras de visibilidade permanecem parcialmente duplicadas nas views.
-- `criar-adm.js` mistura schema, seed e criação de conta.
+- Existe uma primeira migration SQL versionada, mas ainda não há executor, tabela de histórico ou provisionamento inicial.
 
 ## Duplicação e problemas visuais
 
@@ -515,14 +565,14 @@ O impacto real não pode ser quantificado sem volume, planos de execução, mét
 
 ## Tratamento de erros e observabilidade
 
-Existe um middleware final de erro, mas o tratamento ainda varia entre rotas:
+Existe um middleware final de erro, mas o tratamento ainda varia entre controllers:
 
 - redirects silenciosos;
 - texto simples;
 - HTML com script;
 - logs diretos no console;
 - captura local de algumas exceções;
-- rejeições assíncronas deixadas para Express 5 em outras rotas.
+- rejeições assíncronas deixadas para Express 5 em outros controllers.
 
 Não há logging estruturado, correlação, métricas, tracing ou auditoria.
 
@@ -530,23 +580,35 @@ Não há logging estruturado, correlação, métricas, tracing ou auditoria.
 
 ### `src/app.js`
 
-É a raiz de composição da aplicação. Alterações devem preservar a ordem dos middlewares globais, o registro das rotas e as dependências injetadas, sem importar `db.js` nem abrir porta.
+É a raiz de composição da aplicação. Alterações devem preservar a ordem dos middlewares globais, o registro das rotas e as dependências injetadas, sem importar a infraestrutura de banco nem abrir porta.
 
-### Módulos de rotas
+### Módulos funcionais
 
-`autenticacao.js`, `gestao-usuarios.js` e `configuracoes.js` concentram os contratos HTTP e regras dos respectivos fluxos. Mudanças devem preservar autorização, CSRF, SQL parametrizado, sessões, mensagens e compensações relevantes, salvo alteração comportamental explicitamente aprovada.
+Os arquivos `routes.js` em `src/modules/` declaram caminhos, métodos, middlewares e controllers. Mudanças devem preservar a ordem de autorização, upload e CSRF.
 
-### `index.js`
+### Controllers
 
-É o bootstrap real. Verifica o banco antes de abrir a porta e coordena o encerramento do servidor e do pool em `SIGINT` e `SIGTERM`.
+Os arquivos `controller.js` em `src/modules/` concentram respostas HTTP e coordenação dos fluxos. Mudanças devem preservar sessões, mensagens, regras, transações e compensações relevantes, salvo alteração comportamental explicitamente aprovada.
 
-### `db.js`
+### Repositórios
 
-Cria o pool sem abrir conexão, preserva a API Promise consumida pelo runtime e expõe verificação e encerramento explícitos. A fábrica testável fica em `src/services/banco.js`.
+Os arquivos `repository.js` concentram o SQL dos módulos persistentes. O repositório de gestão de usuários também controla o ciclo transacional, enquanto o de configurações preserva a comparação otimista; mudanças devem manter placeholders, locks, `affectedRows`, ordem de commit ou rollback e liberação única da conexão quando aplicável.
 
-### `criar-adm.js`
+### Serviços de aplicação
 
-Executa DDL e INSERTs e encerra o processo. Não executar sem autorização, backup e revisão contra o schema real.
+Arquivos `service.js` devem existir somente para regras coesas que se beneficiem de independência de HTTP. O serviço de gestão de usuários não recebe `req` ou `res` e deve preservar autoproteção administrativa, proteção do último administrador e cancelamento da transação sem atualização.
+
+### `src/server.js`
+
+É a entrada mínima do processo e apenas chama `src/bootstrap.js`.
+
+### `src/bootstrap.js`
+
+Compõe infraestrutura, e-mail e aplicação; verifica o banco antes de abrir a porta e coordena o encerramento do servidor e do pool em `SIGINT` e `SIGTERM`.
+
+### `src/infrastructure/database.js`
+
+Configura o pool de forma lazy e expõe criação, verificação e encerramento explícitos. Não deve conter DDL, seeds ou criação de contas.
 
 ### Middlewares de segurança
 
@@ -564,8 +626,8 @@ Botões e formulários não substituem autorização do backend. Campos CSRF dev
 
 ### Crítica
 
-1. Confirmar o schema real e criar migrations versionadas.
-2. Completar a recuperação de senha com token seguro, expiração e uso único.
+1. Adicionar integração com banco isolado para validar migrations e concorrência.
+2. Introduzir controle explícito de histórico de migrations antes da próxima mudança estrutural.
 3. Substituir `MemoryStore` em produção.
 
 ### Alta
@@ -598,24 +660,44 @@ Manter o monólito modular atual, sem criar camadas vazias nem reescrever a apli
 ```text
 .
 |-- src/
+|   |-- server.js
 |   |-- app.js
+|   |-- bootstrap.js
+|   |-- infrastructure/
+|   |   `-- database.js
 |   |-- middlewares/
-|   |-- routes/
-|   |   |-- autenticacao.js
-|   |   |-- gestao-usuarios.js
-|   |   `-- configuracoes.js
+|   |-- modules/
+|   |   |-- autenticacao/
+|   |   |   |-- controller.js
+|   |   |   |-- repository.js
+|   |   |   `-- routes.js
+|   |   |-- gestao-usuarios/
+|   |   |   |-- controller.js
+|   |   |   |-- repository.js
+|   |   |   |-- service.js
+|   |   |   `-- routes.js
+|   |   |-- configuracoes/
+|   |   |   |-- controller.js
+|   |   |   |-- repository.js
+|   |   |   `-- routes.js
+|   |   `-- navegacao/
+|   |       |-- controller.js
+|   |       `-- routes.js
 |   `-- services/
 `-- views/
 ```
 
-O próximo ciclo deve separar correções de segurança em mudanças pequenas e testáveis. Ordem recomendada:
+O acesso SQL dos três fluxos persistentes e o único serviço de aplicação atualmente justificado já foram extraídos. O próximo ciclo deve continuar incrementalmente, sem criar camadas vazias. Ordem recomendada:
 
-1. confirmar o schema real e planejar migrations antes de completar a recuperação de senha;
-2. completar a recuperação com token armazenado de forma segura, expiração e uso único;
-3. ampliar testes HTTP aos demais fluxos e adicionar integração com banco isolado;
-4. consolidar views e assets em mudanças posteriores.
+1. adicionar integração com banco isolado e controle de histórico para validar migrations automaticamente;
+2. ampliar os caminhos HTTP administrativos restantes;
+3. validar migrations automaticamente antes de ampliar mudanças de schema;
+4. reavaliar novos serviços somente quando regras futuras justificarem a camada;
+5. consolidar views e assets em mudanças posteriores.
 
-A regeneração de sessão e a mudança de logout foram concluídas em alterações independentes. A recuperação de senha deve permanecer em um diff separado porque modifica outro contrato de segurança.
+A regeneração de sessão, a mudança de logout e a recuperação completa foram concluídas em alterações independentes. A migration foi aplicada ao banco configurado durante a implementação, mas permanece sem aplicação automática em outros ambientes.
+
+A substituição do `MemoryStore` em produção continua sendo uma prioridade operacional crítica separada, pois exige configuração e pode exigir infraestrutura e dependência próprias.
 
 ## Como trabalhar sem quebrar funcionalidades
 
@@ -646,9 +728,9 @@ Automação futura pode verificar comandos, links, estrutura e cobertura mínima
 
 ## Informações ainda desconhecidas
 
-- Schema e dados reais do banco.
+- Schema completo e dados reais do banco; somente os metadados de `usuarios` foram confirmados.
 - Índices, constraints ou correções manuais existentes.
-- Se `criar-adm.js` já foi executado em algum ambiente.
+- Se o bootstrap legado removido já foi executado em algum ambiente.
 - Versão oficial de Node.js em produção.
 - Processo supervisor, proxy reverso, TLS e topologia de deploy.
 - Conta e privilégios reais do banco.

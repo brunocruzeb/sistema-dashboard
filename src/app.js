@@ -3,8 +3,7 @@ const session = require('express-session');
 const bcrypt = require('bcrypt');
 const path = require('path');
 
-const { garantirCsrfToken, verificarCsrf } = require('./middlewares/csrf');
-const { verificarAutenticacao } = require('./middlewares/autorizacao');
+const { garantirCsrfToken } = require('./middlewares/csrf');
 const { criarMiddlewareContextoViews } = require('./middlewares/contexto-views');
 const { receberLogo: receberLogoPadrao } = require('./middlewares/upload-logo');
 const { processarLogo: processarLogoPadrao } = require('./services/processamento-logo');
@@ -12,9 +11,14 @@ const {
     salvarLogoLocal: salvarLogoLocalPadrao,
     removerLogoLocal: removerLogoLocalPadrao
 } = require('./services/armazenamento-logo');
-const { registrarRotasAutenticacao } = require('./routes/autenticacao');
-const { registrarRotasGestaoUsuarios } = require('./routes/gestao-usuarios');
-const { registrarRotasConfiguracoes } = require('./routes/configuracoes');
+const { registrarRotasAutenticacao } = require('./modules/autenticacao/routes');
+const { registrarRotasGestaoUsuarios } = require('./modules/gestao-usuarios/routes');
+const { registrarRotasConfiguracoes } = require('./modules/configuracoes/routes');
+const {
+    registrarRotaInicial,
+    registrarRotaDashboard,
+    registrarRotaLogout
+} = require('./modules/navegacao/routes');
 
 const raizProjeto = path.resolve(__dirname, '..');
 
@@ -62,7 +66,7 @@ function criarApp({
     app.use(garantirCsrfToken);
     app.use(criarMiddlewareContextoViews(db));
 
-    app.get('/', (req, res) => res.redirect('/login'));
+    registrarRotaInicial(app);
     registrarRotasAutenticacao(app, {
         db,
         smtpConfigurado,
@@ -76,9 +80,7 @@ function criarApp({
         env
     });
 
-    app.get('/dashboard', verificarAutenticacao, (req, res) => {
-        res.render('dashboard', { paginaAtiva: 'dashboard', tituloPagina: 'Dashboard', subtituloPagina: 'GERAL' });
-    });
+    registrarRotaDashboard(app);
     registrarRotasConfiguracoes(app, {
         db,
         receberLogo,
@@ -87,7 +89,7 @@ function criarApp({
         removerLogoLocal
     });
 
-    app.post('/logout', verificarCsrf, (req, res) => req.session.destroy(() => res.redirect('/login')));
+    registrarRotaLogout(app);
 
     app.use((err, req, res, next) => {
         console.error('Erro não tratado:', err);

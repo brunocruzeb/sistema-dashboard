@@ -1,6 +1,7 @@
 {
   "scripts": {
-    "check": "node --check index.js && node --check db.js && node --check criar-adm.js && node --test tests",
+    "start": "node src/server.js",
+    "check": "node --check src/server.js && node --check src/bootstrap.js && node --check src/infrastructure/database.js && node --test tests",
     "test": "node --test tests"
   },
   "dependencies": {

@@ -36,7 +36,7 @@ O projeto continua sendo um monólito, agora organizado por fluxos verticais:
 - middlewares de segurança e contexto foram extraídos;
 - e-mail e fluxo de logos foram isolados;
 - a aplicação aceita dependências falsas em testes;
-- existem 111 testes automatizados aprovados.
+- existem 114 testes automatizados aprovados.
 
 O estado atual integra o primeiro baseline auditado do branch `main`, permitindo revisão e rollback das próximas mudanças incrementais.
 
@@ -65,7 +65,8 @@ Etapas concluídas:
 19. extração do SQL de autenticação para um repositório próprio, mantendo consultas, parâmetros e comportamento;
 20. extração do SQL e do ciclo transacional de gestão de usuários para um repositório próprio;
 21. extração do SQL de configurações para um repositório próprio, preservando atualização otimista e compensações de arquivos;
-22. extração das regras transacionais de alteração de cargo para um serviço de aplicação independente de HTTP.
+22. extração das regras transacionais de alteração de cargo para um serviço de aplicação independente de HTTP;
+23. testes HTTP isolados de aprovação administrativa e configurações, incluindo multipart e conflito otimista.
 
 Essas etapas preservaram as 16 rotas atuais, nomes de sessão, `res.locals`, SQL, mensagens e ordem dos middlewares.
 
@@ -479,7 +480,7 @@ Scripts disponíveis:
 
 Estado atual:
 
-- 111 testes aprovados;
+- 114 testes aprovados;
 - nenhum teste exige banco real;
 - nenhum teste envia e-mail;
 - testes de logos usam memória ou diretório temporário;
@@ -502,6 +503,7 @@ Cobertura atual:
 - regras de login, incluindo ordem e falha da regeneração da sessão, cadastro e recuperação com dependências falsas;
 - método, token CSRF, destruição da sessão e redirecionamento do logout;
 - cadeia HTTP real de parser, cookie, regeneração de sessão, CSRF e autorização com banco falso;
+- cadeia HTTP de aprovação administrativa e configurações, incluindo upload multipart e compensação em conflito otimista;
 - configuração do pool, ausência de conexão implícita, verificação sob demanda, propagação de falha e encerramento explícito;
 - ordem do bootstrap, registro de sinais e encerramento seguro diante de falhas do banco ou servidor;
 - contrato arquitetural que impede SQL e construção de respostas dentro das rotas;
@@ -512,8 +514,8 @@ Cobertura atual:
 
 Limitações dos testes:
 
-- a cobertura HTTP completa está limitada a autenticação, sessão, logout e autorização;
-- gestão administrativa, configurações, upload e recuperação ainda exercitam principalmente controllers isolados;
+- a cobertura HTTP inclui autenticação, sessão, logout, autorização, aprovação administrativa e caminhos centrais de configurações;
+- recusa, listagens e outros erros administrativos, além da recuperação, ainda são exercitados principalmente em testes isolados;
 - os testes HTTP usam banco falso e `MemoryStore`, não banco ou session store isolados de produção;
 - não usam banco isolado;
 - não verificam migrations;
@@ -685,7 +687,7 @@ O acesso SQL dos três fluxos persistentes e o único serviço de aplicação at
 
 1. confirmar o schema real e planejar migrations antes de completar a recuperação de senha;
 2. completar a recuperação com token armazenado de forma segura, expiração e uso único;
-3. ampliar testes HTTP aos demais fluxos e adicionar integração com banco isolado;
+3. ampliar os caminhos HTTP administrativos restantes e adicionar integração com banco isolado;
 4. reavaliar novos serviços somente quando regras futuras justificarem a camada;
 5. consolidar views e assets em mudanças posteriores.
 

@@ -203,7 +203,7 @@ npm run check
 
 Estado da suíte em 14 de julho de 2026:
 
-- 111 testes aprovados;
+- 114 testes aprovados;
 - caracterização das 16 rotas;
 - renderização e contratos essenciais das views;
 - autenticação e autorização dos middlewares;
@@ -218,9 +218,10 @@ Estado da suíte em 14 de julho de 2026:
 - criação do pool sem conexão implícita, verificação sob demanda e encerramento explícito com dependências falsas;
 - ordem e falhas da inicialização, além do encerramento por sinais, com bootstrap falso;
 - separação arquitetural entre composição, rotas, controllers e repositórios extraídos;
-- fluxo HTTP isolado de login, regeneração da sessão, logout com CSRF e autorização administrativa.
+- fluxo HTTP isolado de login, regeneração da sessão, logout com CSRF e autorização administrativa;
+- aprovação administrativa e atualizações de configurações, inclusive multipart e conflito otimista, pelo fluxo HTTP real.
 
-Ainda falta ampliar os testes HTTP aos demais fluxos, além de integração com banco isolado e validação de migrations.
+Ainda falta ampliar os testes HTTP aos caminhos administrativos restantes, além de integração com banco isolado e validação de migrations.
 
 ## Segurança e limitações conhecidas
 
@@ -262,12 +263,13 @@ Já concluído:
 19. extração do SQL de autenticação para `src/modules/autenticacao/repository.js`, preservando consultas e comportamento;
 20. extração do SQL e do ciclo transacional de gestão de usuários para `src/modules/gestao-usuarios/repository.js`;
 21. extração do SQL de configurações para `src/modules/configuracoes/repository.js`, preservando a atualização otimista e as compensações de logo;
-22. extração das regras transacionais de alteração de cargo para `src/modules/gestao-usuarios/service.js`, sem dependência de HTTP.
+22. extração das regras transacionais de alteração de cargo para `src/modules/gestao-usuarios/service.js`, sem dependência de HTTP;
+23. testes HTTP isolados de aprovação administrativa e configurações com formulário e multipart.
 
 Próximas etapas recomendadas:
 
 1. confirmar o schema real e criar migrations antes de completar a recuperação de senha;
-2. ampliar testes HTTP aos demais fluxos e adicionar integração com banco isolado;
+2. ampliar os caminhos HTTP administrativos restantes e adicionar integração com banco isolado;
 3. reavaliar novos serviços somente quando regras futuras justificarem a camada.
 
 A substituição do `MemoryStore` em produção permanece uma tarefa operacional crítica separada, pois depende da configuração e possivelmente de infraestrutura e dependência próprias.

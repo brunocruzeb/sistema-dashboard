@@ -32,7 +32,7 @@ O projeto continua sendo um monólito, agora organizado por fluxos verticais:
 - middlewares de segurança e contexto foram extraídos;
 - e-mail e fluxo de logos foram isolados;
 - a aplicação aceita dependências falsas em testes;
-- existem 83 testes automatizados aprovados.
+- existem 86 testes automatizados aprovados.
 
 O estado atual integra o primeiro baseline auditado do branch `main`, permitindo revisão e rollback das próximas mudanças incrementais.
 
@@ -50,7 +50,8 @@ Etapas concluídas:
 8. extração de login, cadastro e recuperação para `src/routes/autenticacao.js`;
 9. extração da gestão administrativa de usuários para `src/routes/gestao-usuarios.js`;
 10. extração das configurações e coordenação de logos para `src/routes/configuracoes.js`;
-11. regeneração segura da sessão após login válido, com identidade gravada somente na nova sessão.
+11. regeneração segura da sessão após login válido, com identidade gravada somente na nova sessão;
+12. alteração do logout para POST com validação CSRF.
 
 Essas etapas preservaram as 16 rotas atuais, nomes de sessão, `res.locals`, SQL, mensagens e ordem dos middlewares.
 
@@ -254,7 +255,7 @@ O frontend ainda depende de Tailwind, Font Awesome e placeholder por URLs extern
 | GET | `/dashboard` | Autenticado e ativo | Dashboard geral |
 | GET | `/configuracoes` | Administrador | Renderiza configurações |
 | POST | `/configuracoes/atualizar` | Administrador + multipart + CSRF | Atualiza empresa e logo |
-| GET | `/logout` | Sem middleware específico | Destrói sessão |
+| POST | `/logout` | CSRF | Destrói sessão |
 
 ### Links sem rota correspondente
 
@@ -380,7 +381,7 @@ O bootstrap atual inclui os cargos 1 a 5 e recebe dados do administrador por amb
 - bloqueio de usuários pendentes e inativos.
 - regeneração do identificador após login válido.
 - autorização administrativa no backend.
-- CSRF em aprovação, recusa, alteração de cargo e configurações.
+- CSRF em logout, aprovação, recusa, alteração de cargo e configurações.
 - SQL parametrizado.
 - EJS escapando saídas feitas com `<%=`.
 - header `X-Content-Type-Options: nosniff`.
@@ -388,7 +389,6 @@ O bootstrap atual inclui os cargos 1 a 5 e recebe dados do administrador por amb
 ### Riscos restantes
 
 - `MemoryStore` não é adequado para produção ou múltiplas instâncias.
-- Logout usa GET e não exige CSRF.
 - Login, cadastro e recuperação não possuem rate limiting.
 - Operações públicas mutáveis não possuem CSRF.
 - Recuperação permite enumeração de e-mail.
@@ -430,7 +430,7 @@ Scripts disponíveis:
 
 Estado atual:
 
-- 83 testes aprovados;
+- 86 testes aprovados;
 - nenhum teste exige banco real;
 - nenhum teste envia e-mail;
 - testes de logos usam memória ou diretório temporário;
@@ -450,6 +450,7 @@ Cobertura atual:
 - gravação exclusiva e remoção segura de logos;
 - separação de `criarApp()` e `app.listen()`;
 - regras de login, incluindo ordem e falha da regeneração da sessão, cadastro e recuperação com dependências falsas;
+- método, token CSRF, destruição da sessão e redirecionamento do logout;
 - transação, rollback, proteção administrativa e e-mail posterior ao commit;
 - validação, update otimista e compensação de arquivos em configurações.
 
@@ -560,11 +561,10 @@ Botões e formulários não substituem autorização do backend. Campos CSRF dev
 ### Alta
 
 1. Adicionar testes comportamentais HTTP para autenticação e autorização.
-2. Transformar logout em POST com CSRF em uma mudança separada.
-3. Remover o efeito colateral de conexão de `db.js`.
-4. Adicionar validação estruturada e rate limiting.
-5. Restringir redirects a destinos internos.
-6. Criar tratamento de erros e logging consistentes.
+2. Remover o efeito colateral de conexão de `db.js`.
+3. Adicionar validação estruturada e rate limiting.
+4. Restringir redirects a destinos internos.
+5. Criar tratamento de erros e logging consistentes.
 
 ### Média
 
@@ -602,14 +602,13 @@ Manter o monólito modular atual, sem criar camadas vazias nem reescrever a apli
 
 O próximo ciclo deve separar correções de segurança em mudanças pequenas e testáveis. Ordem recomendada:
 
-1. alterar logout para POST com CSRF em uma tarefa independente e compatível com a interface;
-2. confirmar o schema real e planejar migrations antes de completar a recuperação de senha;
-3. completar a recuperação com token armazenado de forma segura, expiração e uso único;
-4. explicitar inicialização e encerramento do pool;
-5. adicionar testes HTTP completos e integração com banco isolado;
-6. consolidar views e assets em mudanças posteriores.
+1. confirmar o schema real e planejar migrations antes de completar a recuperação de senha;
+2. completar a recuperação com token armazenado de forma segura, expiração e uso único;
+3. explicitar inicialização e encerramento do pool;
+4. adicionar testes HTTP completos e integração com banco isolado;
+5. consolidar views e assets em mudanças posteriores.
 
-Não combinar regeneração de sessão, mudança de logout e recuperação de senha no mesmo diff. Cada alteração modifica contratos de segurança distintos e precisa de validação própria.
+A regeneração de sessão e a mudança de logout foram concluídas em alterações independentes. A recuperação de senha deve permanecer em um diff separado porque modifica outro contrato de segurança.
 
 ## Como trabalhar sem quebrar funcionalidades
 

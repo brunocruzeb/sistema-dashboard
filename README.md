@@ -8,7 +8,7 @@ O sistema oferece autenticação, solicitação e aprovação de acesso, gerenci
 
 ## Funcionalidades atuais
 
-- Login com regeneração segura da sessão e logout.
+- Login com regeneração segura da sessão e logout por POST protegido com CSRF.
 - Bloqueio de login para usuários pendentes ou inativos.
 - Cadastro de usuários com cargo pendente.
 - Aprovação, recusa e alteração de cargos por administrador.
@@ -173,7 +173,7 @@ O servidor usa atualmente a porta fixa `3000`. Ainda não existe script `npm sta
 | `/gestao-usuarios` | Usuários pendentes |
 | `/gestao-usuarios/ativos` | Usuários não pendentes |
 | `/configuracoes` | Identidade da empresa |
-| `/logout` | Encerramento da sessão |
+| `/logout` | Encerramento da sessão por POST com CSRF |
 
 A interface ainda contém links para clientes, ordens de serviço, chamados e dashboards que não possuem rotas implementadas.
 
@@ -195,11 +195,11 @@ npm run check
 
 Estado da suíte em 14 de julho de 2026:
 
-- 83 testes aprovados;
+- 86 testes aprovados;
 - caracterização das 16 rotas;
 - renderização e contratos essenciais das views;
 - autenticação e autorização dos middlewares;
-- regras de login, incluindo regeneração da sessão, cadastro e início da recuperação de senha;
+- regras de login, incluindo regeneração da sessão, logout com CSRF, cadastro e início da recuperação de senha;
 - transações, rollback e proteções da gestão administrativa;
 - atualização otimista e compensações do fluxo de configurações;
 - contexto global de empresa e usuário;
@@ -218,7 +218,7 @@ Ainda faltam testes HTTP comportamentais completos, integração com banco isola
 - O token de recuperação é armazenado diretamente e a resposta permite enumeração de e-mails.
 - A sessão ainda usa o `MemoryStore` padrão.
 - O login regenera o identificador da sessão após validar credenciais, cargo e status, sem preservar dados da sessão anterior.
-- Logout ainda é realizado por GET.
+- O logout usa POST com token CSRF e destrói a sessão antes de redirecionar ao login.
 - Operações públicas de login, cadastro e recuperação não possuem CSRF ou rate limiting.
 - O redirecionamento de alteração de cargo ainda aceita o header `Referer`.
 - Listagens não possuem paginação.
@@ -239,15 +239,15 @@ Já concluído:
 8. extração de login, cadastro e recuperação para `src/routes/autenticacao.js`;
 9. extração da gestão administrativa para `src/routes/gestao-usuarios.js`;
 10. extração das configurações e coordenação de logos para `src/routes/configuracoes.js`;
-11. regeneração segura da sessão após login válido, com identidade gravada somente na nova sessão.
+11. regeneração segura da sessão após login válido, com identidade gravada somente na nova sessão;
+12. alteração do logout para POST com validação CSRF.
 
 Próximas etapas recomendadas:
 
-1. transformar logout em POST com CSRF em uma mudança independente;
-2. confirmar o schema real e criar migrations antes de completar a recuperação de senha;
-3. remover o efeito colateral de conexão de `db.js`;
-4. adicionar testes HTTP completos e integração com banco isolado;
-5. consolidar layouts e assets EJS posteriormente.
+1. confirmar o schema real e criar migrations antes de completar a recuperação de senha;
+2. remover o efeito colateral de conexão de `db.js`;
+3. adicionar testes HTTP completos e integração com banco isolado;
+4. consolidar layouts e assets EJS posteriormente.
 
 ## Manutenção da documentação
 

@@ -69,7 +69,7 @@ test('registra as 16 rotas atuais na aplicação criada', () => {
         ['GET', '/gestao-usuarios/ativos'],
         ['GET', '/login'],
         ['POST', '/login'],
-        ['GET', '/logout'],
+        ['POST', '/logout'],
         ['POST', '/admin/alterar-cargo'],
         ['POST', '/admin/aprovar-usuario'],
         ['POST', '/admin/recusar-usuario']
@@ -77,6 +77,77 @@ test('registra as 16 rotas atuais na aplicação criada', () => {
         .sort((rotaA, rotaB) =>
             `${rotaA.caminho}:${rotaA.metodo}`.localeCompare(`${rotaB.caminho}:${rotaB.metodo}`)
         ));
+});
+
+test('logout exige CSRF válido antes de destruir a sessão e redirecionar', () => {
+    const app = criarApp({
+        db: criarDbFake(),
+        sessionSecret: 'segredo-exclusivo-de-teste'
+    });
+    const rotaLogout = app.router.stack.find(camada => camada.route?.path === '/logout').route;
+    const [verificarCsrf, encerrarSessao] = rotaLogout.stack.map(camada => camada.handle);
+    const token = 'a'.repeat(64);
+    let destruicoes = 0;
+    let redirecionamento = null;
+    const req = {
+        body: { csrfToken: token },
+        session: {
+            csrfToken: token,
+            destroy(callback) {
+                destruicoes += 1;
+                callback();
+            }
+        }
+    };
+    const res = {
+        redirect(destino) {
+            redirecionamento = destino;
+        }
+    };
+
+    verificarCsrf(req, res, () => encerrarSessao(req, res));
+
+    assert.equal(rotaLogout.methods.post, true);
+    assert.equal(rotaLogout.methods.get, undefined);
+    assert.equal(destruicoes, 1);
+    assert.equal(redirecionamento, '/login');
+});
+
+test('logout com CSRF inválido não destrói a sessão', () => {
+    const app = criarApp({
+        db: criarDbFake(),
+        sessionSecret: 'segredo-exclusivo-de-teste'
+    });
+    const rotaLogout = app.router.stack.find(camada => camada.route?.path === '/logout').route;
+    const [verificarCsrf] = rotaLogout.stack.map(camada => camada.handle);
+    let destruicoes = 0;
+    let statusCode = null;
+    let corpo = null;
+    const req = {
+        body: { csrfToken: 'token-inválido' },
+        session: {
+            csrfToken: 'a'.repeat(64),
+            destroy() {
+                destruicoes += 1;
+            }
+        }
+    };
+    const res = {
+        status(codigo) {
+            statusCode = codigo;
+            return this;
+        },
+        send(conteudo) {
+            corpo = conteudo;
+            return this;
+        }
+    };
+
+    verificarCsrf(req, res, () => assert.fail('CSRF inválido não deve alcançar o handler'));
+
+    assert.equal(statusCode, 403);
+    assert.equal(corpo, 'Requisição inválida.');
+    assert.equal(destruicoes, 0);
 });
 
 test('exige segredo de sessão ao montar a aplicação', () => {

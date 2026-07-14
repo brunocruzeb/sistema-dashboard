@@ -43,7 +43,7 @@ test('preserva o mapa atual de rotas durante as primeiras extrações', () => {
         ['GET', '/gestao-usuarios/ativos'],
         ['GET', '/login'],
         ['POST', '/login'],
-        ['GET', '/logout'],
+        ['POST', '/logout'],
         ['POST', '/admin/alterar-cargo'],
         ['POST', '/admin/aprovar-usuario'],
         ['POST', '/admin/recusar-usuario']

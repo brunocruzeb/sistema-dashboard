@@ -3,7 +3,7 @@ const session = require('express-session');
 const bcrypt = require('bcrypt');
 const path = require('path');
 
-const { garantirCsrfToken } = require('./middlewares/csrf');
+const { garantirCsrfToken, verificarCsrf } = require('./middlewares/csrf');
 const { verificarAutenticacao } = require('./middlewares/autorizacao');
 const { criarMiddlewareContextoViews } = require('./middlewares/contexto-views');
 const { receberLogo: receberLogoPadrao } = require('./middlewares/upload-logo');
@@ -87,7 +87,7 @@ function criarApp({
         removerLogoLocal
     });
 
-    app.get('/logout', (req, res) => req.session.destroy(() => res.redirect('/login')));
+    app.post('/logout', verificarCsrf, (req, res) => req.session.destroy(() => res.redirect('/login')));
 
     app.use((err, req, res, next) => {
         console.error('Erro não tratado:', err);

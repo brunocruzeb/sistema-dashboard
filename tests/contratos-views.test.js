@@ -91,6 +91,17 @@ test('sidebar exibe controles administrativos somente para o cargo administrador
     assert.doesNotMatch(htmlTecnico, /href="\/configuracoes"/);
 });
 
+test('sidebar envia logout por POST com o token CSRF da sessão', async () => {
+    const sidebar = path.join(viewsDir, 'partials', 'sidebar.ejs');
+    const html = await ejs.renderFile(sidebar, dadosBase);
+    const formularioLogout = html.match(/<form action="\/logout" method="POST"[\s\S]*?<\/form>/i)?.[0];
+
+    assert.ok(formularioLogout);
+    assert.match(formularioLogout, /name="csrfToken"/);
+    assert.match(formularioLogout, new RegExp(`value="${csrfToken}"`));
+    assert.doesNotMatch(html, /href="\/logout"/);
+});
+
 test('mantém nomes e destinos dos formulários públicos existentes', async () => {
     const login = await renderizar('login', { erro: null });
     const cadastro = await renderizar('cadastro', { erro: null });

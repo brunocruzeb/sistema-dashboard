@@ -108,6 +108,8 @@ Importar `src/app.js` não inicia servidor nem carrega a infraestrutura de banco
 
 ## Instalação
 
+Para liberar acesso ao painel, convidar outro desenvolvedor, preparar o Visual Studio Code no Windows e seguir o fluxo atual pela `main`, consulte [Acesso ao sistema e ambiente de desenvolvimento](docs/ACESSO-E-DESENVOLVIMENTO.md).
+
 ```bash
 git clone https://github.com/brunocruzeb/sistema-dashboard.git
 cd sistema-dashboard
@@ -169,7 +171,23 @@ Depois de configurar ambiente e banco:
 npm start
 ```
 
-O comando executa `node src/server.js`. O servidor usa atualmente a porta fixa `3000`; ainda não existe supervisor de produção documentado.
+O comando executa `node src/server.js`. O servidor usa atualmente a porta fixa `3000`.
+
+Para manter a aplicação ativa com PM2 no ambiente HTTP atual:
+
+```bash
+pm2 start ecosystem.config.js
+pm2 save
+```
+
+Quando a aplicação estiver atrás de um proxy reverso com HTTPS, inicie o ambiente de produção:
+
+```bash
+pm2 start ecosystem.config.js --env production
+pm2 save
+```
+
+O arquivo `ecosystem.config.js` carrega as variáveis do `.env`, sem versionar seus valores, e mantém uma única instância em modo `fork` porque o armazenamento de sessão atual é local ao processo. Em produção, o cookie de sessão é seguro e exige acesso por HTTPS.
 
 ## Rotas principais
 

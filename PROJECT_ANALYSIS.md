@@ -198,6 +198,7 @@ Importar apenas `src/app.js` não produz conexão nem abertura de porta.
 
 - `package.json`: dependências e scripts `test` e `check`.
 - `package-lock.json`: versões resolvidas das dependências declaradas.
+- `ecosystem.config.js`: configura o processo PM2 em uma instância `fork`, carrega o `.env` pelo Node.js e diferencia os ambientes HTTP atual e de produção com HTTPS.
 - `.env.example`: nomes de variáveis, sem valores secretos.
 - `.gitignore`: ignora dependências, ambientes, logs, uploads e artefatos sensíveis comuns.
 - `README.md`: instruções de uso e estado resumido.
@@ -651,7 +652,7 @@ Botões e formulários não substituem autorização do backend. Campos CSRF dev
 1. Remover comentários temporários e carregamentos duplicados.
 2. Fixar versão suportada do Node.js.
 3. Adicionar lint e formatação.
-4. Documentar supervisor, deploy e rollback reais.
+4. Documentar deploy e rollback reais.
 
 ## Próxima evolução recomendada
 
@@ -732,7 +733,7 @@ Automação futura pode verificar comandos, links, estrutura e cobertura mínima
 - Índices, constraints ou correções manuais existentes.
 - Se o bootstrap legado removido já foi executado em algum ambiente.
 - Versão oficial de Node.js em produção.
-- Processo supervisor, proxy reverso, TLS e topologia de deploy.
+- Proxy reverso, TLS e topologia de deploy.
 - Conta e privilégios reais do banco.
 - Existência e qualidade dos backups.
 - Volume de usuários e dados.

@@ -27,14 +27,16 @@ test('mantém rotas responsáveis somente por URL, middleware e controller', () 
     }
 });
 
-test('mantém o acesso SQL de autenticação restrito ao repository', () => {
-    const diretorioAutenticacao = path.join(raizProjeto, 'src', 'modules', 'autenticacao');
-    const controller = fs.readFileSync(path.join(diretorioAutenticacao, 'controller.js'), 'utf8');
-    const repository = fs.readFileSync(path.join(diretorioAutenticacao, 'repository.js'), 'utf8');
+test('mantém o acesso SQL dos módulos extraídos restrito aos repositories', () => {
+    for (const modulo of ['autenticacao', 'gestao-usuarios']) {
+        const diretorioModulo = path.join(raizProjeto, 'src', 'modules', modulo);
+        const controller = fs.readFileSync(path.join(diretorioModulo, 'controller.js'), 'utf8');
+        const repository = fs.readFileSync(path.join(diretorioModulo, 'repository.js'), 'utf8');
 
-    assert.doesNotMatch(controller, /\bdb\.execute\s*\(/);
-    assert.doesNotMatch(controller, /\b(?:SELECT|INSERT|UPDATE|DELETE)\b/i);
-    assert.match(repository, /\bdb\.execute\s*\(/);
+        assert.doesNotMatch(controller, /\bdb\.(?:execute|getConnection)\s*\(/, modulo);
+        assert.doesNotMatch(controller, /\b(?:SELECT|INSERT|UPDATE|DELETE)\b/i, modulo);
+        assert.match(repository, /\bdb\.(?:execute|getConnection)\s*\(/, modulo);
+    }
 });
 
 test('mantém declarações de endpoints fora da composição da aplicação', () => {

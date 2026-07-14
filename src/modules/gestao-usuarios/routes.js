@@ -1,15 +1,17 @@
 const { verificarAdmin } = require('../../middlewares/autorizacao');
 const { verificarCsrf } = require('../../middlewares/csrf');
 const { criarGestaoUsuariosController } = require('./controller');
+const { criarGestaoUsuariosRepository } = require('./repository');
 
 function registrarRotasGestaoUsuarios(app, {
     db,
     enviarEmail = async () => false,
     env = process.env,
-    logger = console
+    logger = console,
+    repositorio = criarGestaoUsuariosRepository({ db })
 } = {}) {
     const controller = criarGestaoUsuariosController({
-        db,
+        repositorio,
         enviarEmail,
         env,
         logger

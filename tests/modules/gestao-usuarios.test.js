@@ -296,6 +296,7 @@ test('alteração preserva validações de usuário, cargo e administradores', a
             assert.equal(res.statusCode, cenario.status);
             assert.equal(res.corpo, cenario.mensagem);
             assert.equal(eventos.filter(evento => evento.operacao === 'rollback').length, 1);
+            assert.equal(eventos.filter(evento => evento.operacao === 'commit').length, 0);
             assert.equal(eventos.filter(evento => evento.operacao === 'release').length, 1);
             assert.equal(
                 eventos.some(evento => evento.sql === 'UPDATE usuarios SET cargo_id = ? WHERE id = ?'),
@@ -325,6 +326,7 @@ test('falha transacional executa rollback, libera a conexão e responde sem deta
     }, res);
 
     assert.equal(eventos.filter(evento => evento.operacao === 'rollback').length, 1);
+    assert.equal(eventos.filter(evento => evento.operacao === 'commit').length, 0);
     assert.equal(eventos.filter(evento => evento.operacao === 'release').length, 1);
     assert.deepEqual(logger.erros, [[erro]]);
     assert.equal(res.statusCode, 500);

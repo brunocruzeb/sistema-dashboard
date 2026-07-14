@@ -32,10 +32,11 @@ O projeto continua sendo um monólito, agora organizado por fluxos verticais:
 - rotas declaram somente URLs, middlewares e controllers;
 - controllers concentram a tradução HTTP e a coordenação dos fluxos;
 - os repositórios de autenticação, gestão de usuários e configurações concentram o SQL desses módulos;
+- o serviço de gestão de usuários concentra as regras transacionais de alteração de cargo;
 - middlewares de segurança e contexto foram extraídos;
 - e-mail e fluxo de logos foram isolados;
 - a aplicação aceita dependências falsas em testes;
-- existem 108 testes automatizados aprovados.
+- existem 111 testes automatizados aprovados.
 
 O estado atual integra o primeiro baseline auditado do branch `main`, permitindo revisão e rollback das próximas mudanças incrementais.
 
@@ -63,7 +64,8 @@ Etapas concluídas:
 18. agrupamento vertical de rota e controller em `src/modules/<funcionalidade>/`, com testes correspondentes em `tests/modules/`;
 19. extração do SQL de autenticação para um repositório próprio, mantendo consultas, parâmetros e comportamento;
 20. extração do SQL e do ciclo transacional de gestão de usuários para um repositório próprio;
-21. extração do SQL de configurações para um repositório próprio, preservando atualização otimista e compensações de arquivos.
+21. extração do SQL de configurações para um repositório próprio, preservando atualização otimista e compensações de arquivos;
+22. extração das regras transacionais de alteração de cargo para um serviço de aplicação independente de HTTP.
 
 Essas etapas preservaram as 16 rotas atuais, nomes de sessão, `res.locals`, SQL, mensagens e ordem dos middlewares.
 
@@ -171,6 +173,7 @@ Importar apenas `src/app.js` não produz conexão nem abertura de porta.
 |   |   |-- gestao-usuarios/
 |   |   |   |-- controller.js
 |   |   |   |-- repository.js
+|   |   |   |-- service.js
 |   |   |   `-- routes.js
 |   |   `-- navegacao/
 |   |       |-- controller.js
@@ -212,7 +215,7 @@ O arquivo não contém mais SQL de autenticação, gestão de usuários ou confi
 ### Módulos funcionais
 
 - `modules/autenticacao/`: associa login, cadastro e recuperação ao controller e ao repositório do fluxo.
-- `modules/gestao-usuarios/`: associa operações administrativas aos middlewares de administrador e CSRF antes do controller e usa repositório transacional próprio.
+- `modules/gestao-usuarios/`: associa operações administrativas aos middlewares de administrador e CSRF, usa repositório transacional próprio e delega regras de alteração de cargo a um serviço de aplicação.
 - `modules/configuracoes/`: mantém autorização, upload e CSRF na ordem existente antes do controller e usa repositório próprio.
 - `modules/navegacao/`: registra raiz, dashboard autenticado e logout com CSRF.
 
@@ -221,11 +224,11 @@ Cada módulo mantém `routes.js` e `controller.js` próximos; os três fluxos pe
 ### Controllers
 
 - `modules/autenticacao/controller.js`: responde por login, regeneração da sessão, cadastro e solicitação de recuperação.
-- `modules/gestao-usuarios/controller.js`: coordena listagens, recusa e alteração transacional de cargos.
+- `modules/gestao-usuarios/controller.js`: coordena listagens, recusa e tradução HTTP da alteração de cargos.
 - `modules/configuracoes/controller.js`: valida e coordena atualização otimista e compensação de logos.
 - `modules/navegacao/controller.js`: renderiza dashboard, redireciona a raiz e encerra a sessão.
 
-Os controllers recebem dependências por fábrica quando o fluxo precisa de repositório, bcrypt, e-mail, filesystem ou geração aleatória. Os controllers dos três fluxos persistentes não acessam mais `db` diretamente; continuam responsáveis por HTTP, sessão, regras, mensagens, redirecionamentos e compensações externas. Os controllers permanecem acoplados à API HTTP do Express; serviços e repositórios permanecem independentes de `req` e `res`.
+Os controllers recebem dependências por fábrica quando o fluxo precisa de serviço, repositório, bcrypt, e-mail, filesystem ou geração aleatória. Os controllers dos três fluxos persistentes não acessam mais `db` diretamente; continuam responsáveis por HTTP, sessão, mensagens, redirecionamentos e compensações externas. Os controllers permanecem acoplados à API HTTP do Express; serviços e repositórios permanecem independentes de `req` e `res`.
 
 ### Repositório de autenticação
 
@@ -233,11 +236,17 @@ Os controllers recebem dependências por fábrica quando o fluxo precisa de repo
 
 ### Repositório de gestão de usuários
 
-`modules/gestao-usuarios/repository.js` concentra bloqueios, consultas, atualização de cargo, recusa de pendente, listagens e o ciclo de conexão, commit, rollback e liberação. As decisões sobre IDs, próprio cargo administrativo, último administrador, respostas HTTP e envio de e-mail posterior ao commit permanecem no controller.
+`modules/gestao-usuarios/repository.js` concentra bloqueios, consultas, atualização de cargo, recusa de pendente, listagens e o ciclo de conexão, commit, rollback e liberação. As regras administrativas são coordenadas pelo serviço; validação de entrada, respostas HTTP e envio de e-mail posterior ao commit permanecem no controller.
 
 ### Repositório de configurações
 
 `modules/configuracoes/repository.js` concentra a busca do registro fixo `id = 1`, a atualização sem logo e a atualização otimista com comparação dos valores anteriores. Processamento, armazenamento, compensação do novo arquivo e remoção da logo antiga após sucesso permanecem no controller e nos serviços de logo.
+
+### Serviço de gestão de usuários
+
+`modules/gestao-usuarios/service.js` concentra busca e validação transacionais de usuário e cargo, proteção contra alteração do próprio cargo administrativo e proteção do último administrador. O serviço retorna resultados independentes de HTTP; validação de entrada, mensagens, status, sessão, redirecionamento e e-mail posterior ao commit permanecem no controller.
+
+A avaliação não identificou benefício atual em criar serviços para autenticação ou configurações: os fluxos de autenticação já são pequenos e separados, enquanto configurações mantém uma coordenação coesa de processamento e compensação de arquivos. Novos serviços devem surgir somente quando regras futuras justificarem a camada.
 
 ### Middlewares
 
@@ -470,7 +479,7 @@ Scripts disponíveis:
 
 Estado atual:
 
-- 108 testes aprovados;
+- 111 testes aprovados;
 - nenhum teste exige banco real;
 - nenhum teste envia e-mail;
 - testes de logos usam memória ou diretório temporário;
@@ -497,6 +506,7 @@ Cobertura atual:
 - ordem do bootstrap, registro de sinais e encerramento seguro diante de falhas do banco ou servidor;
 - contrato arquitetural que impede SQL e construção de respostas dentro das rotas;
 - contratos e testes dos repositórios que mantêm SQL e ciclo transacional fora dos controllers extraídos;
+- contrato e testes do serviço de gestão de usuários independente de HTTP;
 - transação, rollback, proteção administrativa e e-mail posterior ao commit;
 - validação, update otimista e compensação de arquivos em configurações.
 
@@ -511,7 +521,6 @@ Limitações dos testes:
 
 ## Acoplamentos e organização restantes
 
-- As regras administrativas de cargos permanecem dentro do controller de gestão de usuários e acopladas a respostas HTTP.
 - IDs `1`, `5` e registro de configuração `1` continuam implícitos.
 - Views dependem de um conjunto implícito de `res.locals`.
 - E-mail ainda é aguardado dentro da requisição.
@@ -578,6 +587,10 @@ Os arquivos `controller.js` em `src/modules/` concentram respostas HTTP e coorde
 ### Repositórios
 
 Os arquivos `repository.js` concentram o SQL dos módulos persistentes. O repositório de gestão de usuários também controla o ciclo transacional, enquanto o de configurações preserva a comparação otimista; mudanças devem manter placeholders, locks, `affectedRows`, ordem de commit ou rollback e liberação única da conexão quando aplicável.
+
+### Serviços de aplicação
+
+Arquivos `service.js` devem existir somente para regras coesas que se beneficiem de independência de HTTP. O serviço de gestão de usuários não recebe `req` ou `res` e deve preservar autoproteção administrativa, proteção do último administrador e cancelamento da transação sem atualização.
 
 ### `src/server.js`
 
@@ -655,6 +668,7 @@ Manter o monólito modular atual, sem criar camadas vazias nem reescrever a apli
 |   |   |-- gestao-usuarios/
 |   |   |   |-- controller.js
 |   |   |   |-- repository.js
+|   |   |   |-- service.js
 |   |   |   `-- routes.js
 |   |   |-- configuracoes/
 |   |   |   |-- controller.js
@@ -667,12 +681,12 @@ Manter o monólito modular atual, sem criar camadas vazias nem reescrever a apli
 `-- views/
 ```
 
-O acesso SQL dos três fluxos persistentes já foi extraído. O próximo ciclo deve continuar incrementalmente, sem criar camadas vazias. Ordem recomendada:
+O acesso SQL dos três fluxos persistentes e o único serviço de aplicação atualmente justificado já foram extraídos. O próximo ciclo deve continuar incrementalmente, sem criar camadas vazias. Ordem recomendada:
 
-1. avaliar serviços de aplicação somente para regras que ainda permanecerem grandes;
-2. confirmar o schema real e planejar migrations antes de completar a recuperação de senha;
-3. completar a recuperação com token armazenado de forma segura, expiração e uso único;
-4. ampliar testes HTTP aos demais fluxos e adicionar integração com banco isolado;
+1. confirmar o schema real e planejar migrations antes de completar a recuperação de senha;
+2. completar a recuperação com token armazenado de forma segura, expiração e uso único;
+3. ampliar testes HTTP aos demais fluxos e adicionar integração com banco isolado;
+4. reavaliar novos serviços somente quando regras futuras justificarem a camada;
 5. consolidar views e assets em mudanças posteriores.
 
 A regeneração de sessão e a mudança de logout foram concluídas em alterações independentes. A recuperação de senha deve permanecer em um diff separado porque modifica outro contrato de segurança.

@@ -1,5 +1,27 @@
+const { ERROS_ATUALIZACAO_CARGO } = require('./service');
+
+const RESPOSTAS_ERRO_ATUALIZACAO = {
+    [ERROS_ATUALIZACAO_CARGO.USUARIO_NAO_ENCONTRADO]: {
+        status: 404,
+        mensagem: 'Usuário não encontrado.'
+    },
+    [ERROS_ATUALIZACAO_CARGO.CARGO_INVALIDO]: {
+        status: 400,
+        mensagem: 'Cargo inválido.'
+    },
+    [ERROS_ATUALIZACAO_CARGO.ALTERACAO_PROPRIO_ADMIN]: {
+        status: 400,
+        mensagem: 'Não é permitido alterar o próprio cargo administrativo.'
+    },
+    [ERROS_ATUALIZACAO_CARGO.ULTIMO_ADMINISTRADOR]: {
+        status: 400,
+        mensagem: 'Não é permitido remover o último administrador.'
+    }
+};
+
 function criarGestaoUsuariosController({
     repositorio,
+    servico,
     enviarEmail = async () => false,
     env = process.env,
     logger = console
@@ -14,44 +36,15 @@ function criarGestaoUsuariosController({
         }
 
         try {
-            const resultado = await repositorio.executarEmTransacao(async transacao => {
-                const administradores = await transacao.listarAdministradoresComBloqueio();
-                const usuario = await transacao.buscarUsuarioComBloqueio(usuarioId);
-
-                if (!usuario) {
-                    await transacao.cancelar();
-                    return { status: 404, mensagem: 'Usuário não encontrado.' };
-                }
-
-                if (!(await transacao.cargoExiste(novoCargoId))) {
-                    await transacao.cancelar();
-                    return { status: 400, mensagem: 'Cargo inválido.' };
-                }
-
-                if (usuario.cargo_id === 1 && novoCargoId !== 1) {
-                    if (usuarioId === Number(req.session.usuarioId)) {
-                        await transacao.cancelar();
-                        return {
-                            status: 400,
-                            mensagem: 'Não é permitido alterar o próprio cargo administrativo.'
-                        };
-                    }
-
-                    if (administradores.length <= 1) {
-                        await transacao.cancelar();
-                        return {
-                            status: 400,
-                            mensagem: 'Não é permitido remover o último administrador.'
-                        };
-                    }
-                }
-
-                await transacao.atualizarCargo(usuarioId, novoCargoId);
-                return { usuario };
+            const resultado = await servico.atualizarCargo({
+                usuarioId,
+                novoCargoId,
+                usuarioAdministradorId: Number(req.session.usuarioId)
             });
 
-            if (resultado.mensagem) {
-                return res.status(resultado.status).send(resultado.mensagem);
+            if (resultado.erro) {
+                const resposta = RESPOSTAS_ERRO_ATUALIZACAO[resultado.erro];
+                return res.status(resposta.status).send(resposta.mensagem);
             }
 
             if (resultado.usuario.cargo_id === 5 && novoCargoId != 5) {

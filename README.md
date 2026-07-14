@@ -78,7 +78,7 @@ Importar `src/app.js` não inicia servidor nem carrega a infraestrutura de banco
 │   ├── modules/
 │   │   ├── autenticacao/            # routes.js, controller.js e repository.js
 │   │   ├── configuracoes/            # routes.js, controller.js e repository.js
-│   │   ├── gestao-usuarios/          # routes.js, controller.js e repository.js
+│   │   ├── gestao-usuarios/          # routes.js, controller.js, service.js e repository.js
 │   │   └── navegacao/                # routes.js e controller.js
 │   └── services/
 │       ├── armazenamento-logo.js
@@ -203,7 +203,7 @@ npm run check
 
 Estado da suíte em 14 de julho de 2026:
 
-- 108 testes aprovados;
+- 111 testes aprovados;
 - caracterização das 16 rotas;
 - renderização e contratos essenciais das views;
 - autenticação e autorização dos middlewares;
@@ -261,13 +261,14 @@ Já concluído:
 18. agrupamento vertical de rota e controller em `src/modules/<funcionalidade>/`, com testes correspondentes em `tests/modules/`;
 19. extração do SQL de autenticação para `src/modules/autenticacao/repository.js`, preservando consultas e comportamento;
 20. extração do SQL e do ciclo transacional de gestão de usuários para `src/modules/gestao-usuarios/repository.js`;
-21. extração do SQL de configurações para `src/modules/configuracoes/repository.js`, preservando a atualização otimista e as compensações de logo.
+21. extração do SQL de configurações para `src/modules/configuracoes/repository.js`, preservando a atualização otimista e as compensações de logo;
+22. extração das regras transacionais de alteração de cargo para `src/modules/gestao-usuarios/service.js`, sem dependência de HTTP.
 
 Próximas etapas recomendadas:
 
-1. avaliar serviços de aplicação somente para regras que ainda permanecerem grandes;
-2. confirmar o schema real e criar migrations antes de completar a recuperação de senha;
-3. ampliar testes HTTP aos demais fluxos e adicionar integração com banco isolado.
+1. confirmar o schema real e criar migrations antes de completar a recuperação de senha;
+2. ampliar testes HTTP aos demais fluxos e adicionar integração com banco isolado;
+3. reavaliar novos serviços somente quando regras futuras justificarem a camada.
 
 A substituição do `MemoryStore` em produção permanece uma tarefa operacional crítica separada, pois depende da configuração e possivelmente de infraestrutura e dependência próprias.
 

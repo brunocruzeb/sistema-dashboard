@@ -39,6 +39,19 @@ test('mantém o acesso SQL dos módulos extraídos restrito aos repositories', (
     }
 });
 
+test('mantém o serviço de gestão de usuários independente de HTTP', () => {
+    const caminhoService = path.join(
+        raizProjeto,
+        'src',
+        'modules',
+        'gestao-usuarios',
+        'service.js'
+    );
+    const service = fs.readFileSync(caminhoService, 'utf8');
+
+    assert.doesNotMatch(service, /\b(?:req|res)\b/);
+});
+
 test('mantém declarações de endpoints fora da composição da aplicação', () => {
     const codigoApp = fs.readFileSync(path.join(raizProjeto, 'src', 'app.js'), 'utf8');
 

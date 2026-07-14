@@ -1,6 +1,6 @@
-const { verificarAdmin } = require('../middlewares/autorizacao');
-const { verificarCsrf } = require('../middlewares/csrf');
-const { criarGestaoUsuariosController } = require('../controllers/gestao-usuarios');
+const { verificarAdmin } = require('../../middlewares/autorizacao');
+const { verificarCsrf } = require('../../middlewares/csrf');
+const { criarGestaoUsuariosController } = require('./controller');
 
 function registrarRotasGestaoUsuarios(app, {
     db,

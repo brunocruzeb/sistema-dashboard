@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const { registrarRotasAutenticacao } = require('../../src/routes/autenticacao');
+const { registrarRotasAutenticacao } = require('../../src/modules/autenticacao/routes');
 
 function criarAppFake() {
     const rotas = new Map();

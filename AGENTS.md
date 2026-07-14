@@ -22,8 +22,8 @@ Trate o escopo implementado como a fonte de verdade. Não presuma que o sistema 
 - `src/server.js`: entrada mínima do processo; deve apenas iniciar o bootstrap.
 - `src/bootstrap.js`: compõe infraestrutura, e-mail, aplicação, abertura da porta e encerramento do processo.
 - `src/infrastructure/database.js`: configura o pool e seu ciclo explícito. Não chame a verificação de conexão em testes que não pretendam acessar banco.
-- `src/routes/`: deve declarar somente URLs, ordem dos middlewares e controllers.
-- `src/controllers/`: traduz requisições e respostas HTTP e coordena as dependências do fluxo; preserve contratos, SQL e regras existentes durante extrações.
+- `src/modules/*/routes.js`: deve declarar somente URLs, ordem dos middlewares e controllers.
+- `src/modules/*/controller.js`: traduz requisições e respostas HTTP e coordena as dependências do fluxo; preserve contratos, SQL e regras existentes durante extrações.
 - `package.json` e `package-lock.json`: mantenha-os sincronizados quando uma mudança de dependência for expressamente necessária.
 - `views/partials/sidebar.ejs` e `views/partials/tabs.ejs`: contêm navegação e visibilidade baseada em cargos. Alterações visuais não substituem autorização no backend.
 - `views/gestao-usuarios.ejs` e `views/gestao-ativos.ejs`: iniciam operações administrativas sobre usuários e cargos; preserve validação e controle de acesso.

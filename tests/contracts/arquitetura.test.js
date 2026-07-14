@@ -16,13 +16,14 @@ function lerArquivosJavaScript(diretorio) {
 }
 
 test('mantém rotas responsáveis somente por URL, middleware e controller', () => {
-    const arquivosRotas = lerArquivosJavaScript(path.join(raizProjeto, 'src', 'routes'));
+    const arquivosRotas = lerArquivosJavaScript(path.join(raizProjeto, 'src', 'modules'))
+        .filter(({ caminho }) => path.basename(caminho) === 'routes.js');
 
     assert.equal(arquivosRotas.length, 4);
     for (const { caminho, codigo } of arquivosRotas) {
         assert.doesNotMatch(codigo, /\bdb\.(?:execute|getConnection)\s*\(/, caminho);
         assert.doesNotMatch(codigo, /\bres\.(?:render|redirect|send|status)\s*\(/, caminho);
-        assert.match(codigo, /\.\.\/controllers\//, caminho);
+        assert.match(codigo, /require\('\.\/controller'\)/, caminho);
     }
 });
 

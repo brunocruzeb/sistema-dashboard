@@ -33,7 +33,7 @@ O sistema oferece autenticação, solicitação e aprovação de acesso, gerenci
 
 ## Arquitetura atual
 
-O projeto continua sendo um monólito Express renderizado no servidor, organizado em módulos de rotas por fluxo:
+O projeto continua sendo um monólito Express renderizado no servidor, organizado em módulos funcionais:
 
 ```text
 src/server.js
@@ -53,10 +53,9 @@ src/app.js
    |-- compõe as 16 rotas atuais
    `-- recebe dependências por injeção
           |
-          |-- src/middlewares/
-          |-- src/routes/       # URL e cadeia de middlewares
-          |-- src/controllers/  # tradução entre HTTP e o fluxo da aplicação
-          `-- src/services/     # e-mail, imagem e armazenamento
+          |-- src/modules/      # rota e controller agrupados por funcionalidade
+          |-- src/middlewares/  # políticas HTTP compartilhadas
+          `-- src/services/     # e-mail, imagem e armazenamento compartilhados
 ```
 
 Importar `src/app.js` não inicia servidor nem carrega a infraestrutura de banco. Isso permite montar a aplicação com dependências falsas em testes.
@@ -71,31 +70,26 @@ Importar `src/app.js` não inicia servidor nem carrega a infraestrutura de banco
 │   ├── bootstrap.js                 # Inicialização e encerramento do processo
 │   ├── infrastructure/
 │   │   └── database.js              # Pool e ciclo explícito do banco
-│   ├── controllers/
-│   │   ├── autenticacao.js
-│   │   ├── configuracoes.js
-│   │   ├── gestao-usuarios.js
-│   │   └── navegacao.js
 │   ├── middlewares/
 │   │   ├── autorizacao.js
 │   │   ├── contexto-views.js
 │   │   ├── csrf.js
 │   │   └── upload-logo.js
-│   ├── routes/
-│   │   ├── autenticacao.js
-│   │   ├── configuracoes.js
-│   │   ├── gestao-usuarios.js
-│   │   └── navegacao.js
+│   ├── modules/
+│   │   ├── autenticacao/            # routes.js e controller.js
+│   │   ├── configuracoes/            # routes.js e controller.js
+│   │   ├── gestao-usuarios/          # routes.js e controller.js
+│   │   └── navegacao/                # routes.js e controller.js
 │   └── services/
 │       ├── armazenamento-logo.js
 │       ├── email.js
 │       └── processamento-logo.js
 ├── tests/
 │   ├── contracts/                   # Arquitetura, rotas e views
-│   ├── controllers/                 # Comportamento dos fluxos HTTP
 │   ├── infrastructure/              # Banco com dependências falsas
 │   ├── integration/                 # Aplicação Express isolada
 │   ├── middlewares/
+│   ├── modules/                     # Rotas e controllers testados por funcionalidade
 │   └── services/
 ├── views/                            # Templates EJS
 ├── .env.example                     # Nomes das variáveis de ambiente
@@ -254,16 +248,17 @@ Já concluído:
 5. separação do upload, processamento e armazenamento de logos;
 6. extração do serviço de e-mail;
 7. separação entre fábrica Express e `app.listen()`;
-8. extração de login, cadastro e recuperação para `src/routes/autenticacao.js`;
-9. extração da gestão administrativa para `src/routes/gestao-usuarios.js`;
-10. extração das configurações e coordenação de logos para `src/routes/configuracoes.js`;
+8. extração de login, cadastro e recuperação para um módulo próprio;
+9. extração da gestão administrativa para um módulo próprio;
+10. extração das configurações e coordenação de logos para um módulo próprio;
 11. regeneração segura da sessão após login válido, com identidade gravada somente na nova sessão;
 12. alteração do logout para POST com validação CSRF;
 13. remoção da conexão implícita do banco e explicitação do ciclo do pool no bootstrap;
 14. testes HTTP isolados de autenticação, sessão, CSRF e autorização;
 15. extração do ciclo do processo para `src/bootstrap.js` e do banco para `src/infrastructure/database.js`;
 16. substituição dos arquivos JavaScript legados da raiz por `src/server.js` e remoção do bootstrap inseguro de schema e administrador;
-17. extração dos controllers, redução das rotas a URL/middlewares e organização dos testes por responsabilidade.
+17. extração dos controllers, redução das rotas a URL/middlewares e organização dos testes por responsabilidade;
+18. agrupamento vertical de rota e controller em `src/modules/<funcionalidade>/`, com testes correspondentes em `tests/modules/`.
 
 Próximas etapas recomendadas:
 

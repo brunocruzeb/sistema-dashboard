@@ -49,16 +49,17 @@ Etapas concluídas:
 5. separação entre recepção multipart, processamento e armazenamento de logos;
 6. extração do serviço de e-mail com transporte injetável;
 7. separação entre criação da aplicação e abertura da porta;
-8. extração de login, cadastro e recuperação para `src/routes/autenticacao.js`;
-9. extração da gestão administrativa de usuários para `src/routes/gestao-usuarios.js`;
-10. extração das configurações e coordenação de logos para `src/routes/configuracoes.js`;
+8. extração de login, cadastro e recuperação para um módulo próprio;
+9. extração da gestão administrativa de usuários para um módulo próprio;
+10. extração das configurações e coordenação de logos para um módulo próprio;
 11. regeneração segura da sessão após login válido, com identidade gravada somente na nova sessão;
 12. alteração do logout para POST com validação CSRF;
 13. remoção da conexão implícita do banco e explicitação do ciclo do pool no bootstrap;
 14. testes HTTP isolados de autenticação, sessão, CSRF e autorização;
 15. extração do ciclo do processo para `src/bootstrap.js` e do banco para `src/infrastructure/database.js`;
 16. remoção dos arquivos JavaScript legados da raiz e adoção de `src/server.js` como entrada única;
-17. extração dos controllers, redução das rotas a mapeamento HTTP e organização dos testes por responsabilidade.
+17. extração dos controllers, redução das rotas a mapeamento HTTP e organização dos testes por responsabilidade;
+18. agrupamento vertical de rota e controller em `src/modules/<funcionalidade>/`, com testes correspondentes em `tests/modules/`.
 
 Essas etapas preservaram as 16 rotas atuais, nomes de sessão, `res.locals`, SQL, mensagens e ordem dos middlewares.
 
@@ -91,9 +92,9 @@ src/app.js
    |-- compõe módulos de rotas
    `-- middleware de erro
           |
-          |-- routes/          URL e ordem dos middlewares
-          |-- controllers/     tradução HTTP e coordenação
-          |-- services/        e-mail, imagem e armazenamento
+          |-- modules/         rota e controller por funcionalidade
+          |-- middlewares/     políticas HTTP compartilhadas
+          |-- services/        e-mail, imagem e armazenamento compartilhados
           |
           |-- MariaDB/MySQL
           |-- Gmail SMTP
@@ -149,31 +150,34 @@ Importar apenas `src/app.js` não produz conexão nem abertura de porta.
 |   |-- bootstrap.js
 |   |-- infrastructure/
 |   |   `-- database.js
-|   |-- controllers/
-|   |   |-- autenticacao.js
-|   |   |-- configuracoes.js
-|   |   |-- gestao-usuarios.js
-|   |   `-- navegacao.js
 |   |-- middlewares/
 |   |   |-- autorizacao.js
 |   |   |-- contexto-views.js
 |   |   |-- csrf.js
 |   |   `-- upload-logo.js
-|   |-- routes/
-|   |   |-- autenticacao.js
-|   |   |-- configuracoes.js
-|   |   |-- gestao-usuarios.js
-|   |   `-- navegacao.js
+|   |-- modules/
+|   |   |-- autenticacao/
+|   |   |   |-- controller.js
+|   |   |   `-- routes.js
+|   |   |-- configuracoes/
+|   |   |   |-- controller.js
+|   |   |   `-- routes.js
+|   |   |-- gestao-usuarios/
+|   |   |   |-- controller.js
+|   |   |   `-- routes.js
+|   |   `-- navegacao/
+|   |       |-- controller.js
+|   |       `-- routes.js
 |   `-- services/
 |       |-- armazenamento-logo.js
 |       |-- email.js
 |       `-- processamento-logo.js
 |-- tests/
 |   |-- contracts/
-|   |-- controllers/
 |   |-- infrastructure/
 |   |-- integration/
 |   |-- middlewares/
+|   |-- modules/
 |   `-- services/
 `-- views/
 ```
@@ -198,21 +202,21 @@ Monta e compõe a aplicação:
 
 O arquivo não contém mais SQL de autenticação, gestão de usuários ou configurações. Ele permanece como raiz de composição para preservar a criação isolada da aplicação e a ordem global dos middlewares.
 
-### Rotas por fluxo
+### Módulos funcionais
 
-- `routes/autenticacao.js`: associa login, cadastro e recuperação aos respectivos controllers.
-- `routes/gestao-usuarios.js`: associa operações administrativas aos middlewares de administrador e CSRF antes dos controllers.
-- `routes/configuracoes.js`: mantém autorização, upload e CSRF na ordem existente antes do controller.
-- `routes/navegacao.js`: registra raiz, dashboard autenticado e logout com CSRF.
+- `modules/autenticacao/`: associa login, cadastro e recuperação ao controller do fluxo.
+- `modules/gestao-usuarios/`: associa operações administrativas aos middlewares de administrador e CSRF antes do controller.
+- `modules/configuracoes/`: mantém autorização, upload e CSRF na ordem existente antes do controller.
+- `modules/navegacao/`: registra raiz, dashboard autenticado e logout com CSRF.
 
-As rotas não contêm SQL nem constroem respostas. Elas preservam métodos, caminhos e ordem dos middlewares.
+Cada módulo mantém `routes.js` e `controller.js` próximos. As rotas não contêm SQL nem constroem respostas; elas preservam métodos, caminhos e ordem dos middlewares.
 
 ### Controllers
 
-- `controllers/autenticacao.js`: responde por login, regeneração da sessão, cadastro e solicitação de recuperação.
-- `controllers/gestao-usuarios.js`: coordena listagens, recusa e alteração transacional de cargos.
-- `controllers/configuracoes.js`: valida e coordena atualização otimista e compensação de logos.
-- `controllers/navegacao.js`: renderiza dashboard, redireciona a raiz e encerra a sessão.
+- `modules/autenticacao/controller.js`: responde por login, regeneração da sessão, cadastro e solicitação de recuperação.
+- `modules/gestao-usuarios/controller.js`: coordena listagens, recusa e alteração transacional de cargos.
+- `modules/configuracoes/controller.js`: valida e coordena atualização otimista e compensação de logos.
+- `modules/navegacao/controller.js`: renderiza dashboard, redireciona a raiz e encerra a sessão.
 
 Os controllers recebem dependências por fábrica quando o fluxo precisa de banco, bcrypt, e-mail, filesystem ou geração aleatória. Eles continuam acoplados à API HTTP do Express; serviços permanecem independentes de `req` e `res`.
 
@@ -544,13 +548,13 @@ Não há logging estruturado, correlação, métricas, tracing ou auditoria.
 
 É a raiz de composição da aplicação. Alterações devem preservar a ordem dos middlewares globais, o registro das rotas e as dependências injetadas, sem importar a infraestrutura de banco nem abrir porta.
 
-### Módulos de rotas
+### Módulos funcionais
 
-Os arquivos em `src/routes/` declaram caminhos, métodos, middlewares e controllers. Mudanças devem preservar a ordem de autorização, upload e CSRF.
+Os arquivos `routes.js` em `src/modules/` declaram caminhos, métodos, middlewares e controllers. Mudanças devem preservar a ordem de autorização, upload e CSRF.
 
 ### Controllers
 
-Os arquivos em `src/controllers/` concentram respostas HTTP e coordenação dos fluxos. Mudanças devem preservar SQL parametrizado, sessões, mensagens, transações e compensações relevantes, salvo alteração comportamental explicitamente aprovada.
+Os arquivos `controller.js` em `src/modules/` concentram respostas HTTP e coordenação dos fluxos. Mudanças devem preservar SQL parametrizado, sessões, mensagens, transações e compensações relevantes, salvo alteração comportamental explicitamente aprovada.
 
 ### `src/server.js`
 
@@ -619,17 +623,20 @@ Manter o monólito modular atual, sem criar camadas vazias nem reescrever a apli
 |   |-- bootstrap.js
 |   |-- infrastructure/
 |   |   `-- database.js
-|   |-- controllers/
-|   |   |-- autenticacao.js
-|   |   |-- gestao-usuarios.js
-|   |   |-- configuracoes.js
-|   |   `-- navegacao.js
 |   |-- middlewares/
-|   |-- routes/
-|   |   |-- autenticacao.js
-|   |   |-- gestao-usuarios.js
-|   |   |-- configuracoes.js
-|   |   `-- navegacao.js
+|   |-- modules/
+|   |   |-- autenticacao/
+|   |   |   |-- controller.js
+|   |   |   `-- routes.js
+|   |   |-- gestao-usuarios/
+|   |   |   |-- controller.js
+|   |   |   `-- routes.js
+|   |   |-- configuracoes/
+|   |   |   |-- controller.js
+|   |   |   `-- routes.js
+|   |   `-- navegacao/
+|   |       |-- controller.js
+|   |       `-- routes.js
 |   `-- services/
 `-- views/
 ```

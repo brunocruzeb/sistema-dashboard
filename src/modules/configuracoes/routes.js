@@ -1,6 +1,6 @@
-const { verificarAdmin } = require('../middlewares/autorizacao');
-const { verificarCsrf } = require('../middlewares/csrf');
-const { criarConfiguracoesController } = require('../controllers/configuracoes');
+const { verificarAdmin } = require('../../middlewares/autorizacao');
+const { verificarCsrf } = require('../../middlewares/csrf');
+const { criarConfiguracoesController } = require('./controller');
 
 function registrarRotasConfiguracoes(app, {
     db,

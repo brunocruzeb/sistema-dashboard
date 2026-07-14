@@ -11,14 +11,14 @@ const {
     salvarLogoLocal: salvarLogoLocalPadrao,
     removerLogoLocal: removerLogoLocalPadrao
 } = require('./services/armazenamento-logo');
-const { registrarRotasAutenticacao } = require('./routes/autenticacao');
-const { registrarRotasGestaoUsuarios } = require('./routes/gestao-usuarios');
-const { registrarRotasConfiguracoes } = require('./routes/configuracoes');
+const { registrarRotasAutenticacao } = require('./modules/autenticacao/routes');
+const { registrarRotasGestaoUsuarios } = require('./modules/gestao-usuarios/routes');
+const { registrarRotasConfiguracoes } = require('./modules/configuracoes/routes');
 const {
     registrarRotaInicial,
     registrarRotaDashboard,
     registrarRotaLogout
-} = require('./routes/navegacao');
+} = require('./modules/navegacao/routes');
 
 const raizProjeto = path.resolve(__dirname, '..');
 

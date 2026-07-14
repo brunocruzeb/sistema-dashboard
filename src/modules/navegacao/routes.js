@@ -1,10 +1,10 @@
-const { verificarAutenticacao } = require('../middlewares/autorizacao');
-const { verificarCsrf } = require('../middlewares/csrf');
+const { verificarAutenticacao } = require('../../middlewares/autorizacao');
+const { verificarCsrf } = require('../../middlewares/csrf');
 const {
     redirecionarParaLogin,
     exibirDashboard,
     encerrarSessao
-} = require('../controllers/navegacao');
+} = require('./controller');
 
 function registrarRotaInicial(app) {
     app.get('/', redirecionarParaLogin);

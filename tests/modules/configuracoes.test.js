@@ -3,7 +3,7 @@ const test = require('node:test');
 
 const { verificarAdmin } = require('../../src/middlewares/autorizacao');
 const { verificarCsrf } = require('../../src/middlewares/csrf');
-const { registrarRotasConfiguracoes } = require('../../src/routes/configuracoes');
+const { registrarRotasConfiguracoes } = require('../../src/modules/configuracoes/routes');
 
 function criarAppFake() {
     const rotas = [];

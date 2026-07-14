@@ -1,4 +1,4 @@
-const { criarAutenticacaoController } = require('../controllers/autenticacao');
+const { criarAutenticacaoController } = require('./controller');
 
 function registrarRotasAutenticacao(app, {
     db,

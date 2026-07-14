@@ -5,67 +5,94 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Usuários Ativos - Gestão - <%= nomeEmpresa %></title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Adicionado Font Awesome para garantir que os ícones da sidebar carreguem -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-    <script src="https://cdn.tailwindcss.com"></script>
-        <!-- Adicione esta linha para chamar o seu novo arquivo CSS -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="/css/style.css">
 </head>
-<body class="bg-[#0f172a] text-white flex h-screen overflow-hidden font-sans">
-
-    <!-- Sidebar -->
+<body class="app-shell">
     <%- include('partials/sidebar') %>
 
-    <main class="flex-1 h-screen overflow-y-auto p-8">
-        <header class="mb-8">
-            <h1 class="text-3xl font-bold">Gestão de Usuários</h1>
-            <p class="text-[#94a3b8] text-sm mt-1">Gerencie acessos, níveis e cargos da equipe.</p>
-        </header>
+    <main class="app-main">
+        <div class="app-content">
+            <%- include('partials/header', {
+                descricaoPagina: 'Consulte a equipe ativa e ajuste os cargos sem alterar as demais informações dos usuários.'
+            }) %>
 
-        <!-- Menu de abas -->
-        <%- include('partials/gestao-tabs', { active: 'ativos' }) %>
+            <%- include('partials/gestao-tabs', { active: 'ativos' }) %>
 
-        <div class="bg-[#1e293b] rounded-xl shadow-lg p-6 border border-[#334155]">
-            <div class="overflow-x-auto">
-                <table class="w-full text-left">
-                    <thead>
-                        <tr class="text-[#94a3b8] border-b border-[#334155] text-sm uppercase tracking-wider">
-                            <th class="py-3 px-4">Nome</th>
-                            <th class="py-3 px-4">E-mail</th>
-                            <th class="py-3 px-4 text-center">CARGO</th>
-                        </tr>
-                    </thead>
-                    <tbody class="text-sm">
-                        <% if (ativos && ativos.length > 0) { %>
-                            <% ativos.forEach(user => { %>
-                                <tr class="border-b border-[#334155] hover:bg-[#334155]/30">
-                                    <td class="py-4 px-4"><%= user.nome %></td>
-                                    <td class="py-4 px-4 text-[#cbd5e1]"><%= user.email %></td>
-                                    <td class="py-4 px-4 flex justify-center">
-                                        <form action="/admin/alterar-cargo" method="POST">
-                                            <input type="hidden" name="csrfToken" value="<%= typeof csrfToken === 'string' ? csrfToken : '' %>">
-                                            <input type="hidden" name="usuarioId" value="<%= user.id %>">
-                                            <select name="novoCargoId" onchange="this.form.submit()" class="bg-[#0f172a] border border-[#334155] rounded px-2 py-1 text-white text-sm cursor-pointer hover:border-blue-500 transition-colors">
-                                                <% cargos.forEach(cargo => { %>
-                                                    <option value="<%= cargo.id %>" <%= cargo.id == user.cargo_id ? 'selected' : '' %>>
-                                                        <%= cargo.nome %>
-                                                    </option>
-                                                <% }); %>
-                                            </select>
-                                        </form>
+            <section class="ui-panel" aria-labelledby="titulo-ativos">
+                <div class="ui-panel-header">
+                    <div>
+                        <h2 id="titulo-ativos" class="ui-panel-title">Usuários ativos</h2>
+                        <p class="ui-panel-description">A mudança de cargo é salva automaticamente após a seleção.</p>
+                    </div>
+                    <span class="ui-badge ui-badge--success">
+                        <span class="ui-badge-dot" aria-hidden="true"></span>
+                        <%= ativos ? ativos.length : 0 %> ativo<%= ativos && ativos.length === 1 ? '' : 's' %>
+                    </span>
+                </div>
+
+                <div class="table-scroll">
+                    <table class="ui-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Usuário</th>
+                                <th scope="col">E-mail</th>
+                                <th scope="col" class="text-right">Cargo</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <% if (ativos && ativos.length > 0) { %>
+                                <% ativos.forEach(user => { %>
+                                    <tr>
+                                        <td>
+                                            <div class="ui-table-user">
+                                                <span class="ui-table-avatar" aria-hidden="true">
+                                                    <i class="fas fa-user"></i>
+                                                </span>
+                                                <span>
+                                                    <span class="ui-table-user-name"><%= user.nome %></span>
+                                                    <span class="ui-table-user-state">Acesso ativo</span>
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td><%= user.email %></td>
+                                        <td>
+                                            <div class="ui-table-actions">
+                                                <form action="/admin/alterar-cargo" method="POST">
+                                                    <input type="hidden" name="csrfToken" value="<%= typeof csrfToken === 'string' ? csrfToken : '' %>">
+                                                    <input type="hidden" name="usuarioId" value="<%= user.id %>">
+                                                    <label class="sr-only" for="cargo-ativo-<%= user.id %>">Cargo de <%= user.nome %></label>
+                                                    <select
+                                                        id="cargo-ativo-<%= user.id %>"
+                                                        name="novoCargoId"
+                                                        onchange="this.form.submit()"
+                                                        class="ui-select"
+                                                        title="Selecione um cargo para salvar automaticamente"
+                                                    >
+                                                        <% cargos.forEach(cargo => { %>
+                                                            <option value="<%= cargo.id %>" <%= cargo.id == user.cargo_id ? 'selected' : '' %>>
+                                                                <%= cargo.nome %>
+                                                            </option>
+                                                        <% }); %>
+                                                    </select>
+                                                </form>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                <% }); %>
+                            <% } else { %>
+                                <tr>
+                                    <td colspan="3" class="ui-empty-state">
+                                        <span class="ui-empty-icon" aria-hidden="true"><i class="fas fa-users"></i></span>
+                                        Nenhum usuário ativo encontrado.
                                     </td>
                                 </tr>
-                            <% }); %>
-                        <% } else { %>
-                            <tr>
-                                <td colspan="3" class="py-10 text-center text-[#94a3b8]">Nenhum usuário ativo encontrado.</td>
-                            </tr>
-                        <% } %>
-                    </tbody>
-                </table>
-            </div>
+                            <% } %>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
         </div>
     </main>
-
 </body>
 </html>

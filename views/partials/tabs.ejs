@@ -1,23 +1,27 @@
-<div class="flex space-x-2 mb-6">
-    <% 
-        const tabs = [
-            { nome: 'Dashboard Geral', link: '/dashboard', cargo: 5 },
-            { nome: 'Dashboard Técnico', link: '/dashboard-tecnico', cargo: 4 },
-            { nome: 'Dashboard O.S', link: '/dashboard-os', cargo: 3 },
-            { nome: 'Dashboard Chamados', link: '/dashboard-chamados', cargo: 3 },
-            { nome: 'Dashboard Financeiro', link: '/financeiro', cargo: 5 }
-        ];
-    %>
-    
+<%
+    const tabs = [
+        { nome: 'Dashboard Geral', link: '/dashboard', cargo: 5 },
+        { nome: 'Dashboard Técnico', link: '/dashboard-tecnico', cargo: 4 },
+        { nome: 'Dashboard O.S', link: '/dashboard-os', cargo: 3 },
+        { nome: 'Dashboard Chamados', link: '/dashboard-chamados', cargo: 3 },
+        { nome: 'Dashboard Financeiro', link: '/financeiro', cargo: 5 }
+    ];
+%>
+
+<nav class="app-tabs" aria-label="Seções do dashboard">
     <% tabs.forEach(tab => { %>
         <% if (cargoId <= tab.cargo) { %>
-            <a href="<%= tab.link %>" 
-               class="px-6 py-2 rounded-lg text-sm font-medium transition 
-               <%= (typeof paginaAtiva !== 'undefined' && paginaAtiva === tab.link) 
-                   ? 'bg-[#1e293b] text-white border border-[#334155]' 
-                   : 'text-[#64748b] hover:text-white hover:bg-[#1e293b]/50' %>">
+            <%
+                const tabAtiva = typeof paginaAtiva !== 'undefined' &&
+                    (paginaAtiva === tab.link || (paginaAtiva === 'dashboard' && tab.link === '/dashboard'));
+            %>
+            <a
+                href="<%= tab.link %>"
+                class="app-tab <%= tabAtiva ? 'is-active' : '' %>"
+                <%- tabAtiva ? 'aria-current="page"' : '' %>
+            >
                 <%= tab.nome %>
             </a>
         <% } %>
     <% }); %>
-</div>
+</nav>

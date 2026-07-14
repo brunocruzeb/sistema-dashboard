@@ -6,83 +6,95 @@
     <title>Cadastro - <%= empresa.nome_empresa %></title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/css/style.css">
 </head>
-<body class="bg-zinc-950 text-zinc-100 min-h-screen flex items-center justify-center p-4">
+<body class="auth-shell">
+    <main class="auth-card">
+        <header class="auth-brand">
+            <img src="<%= empresa.logo_url %>" alt="Logo de <%= empresa.nome_empresa %>" class="auth-logo">
+            <h1 class="auth-title">Criar conta</h1>
+            <p class="auth-description">Preencha os dados abaixo para solicitar seu acesso.</p>
+        </header>
 
-    <div class="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-2xl p-8 shadow-2xl space-y-6">
-        
-        <!-- Cabeçalho -->
-        <div class="text-center space-y-2">
-            <img src="<%= empresa.logo_url %>" alt="Logo" class="mx-auto w-16 h-16 mb-2 object-contain">
-            <h1 class="text-2xl font-bold tracking-tight text-white">Criar Conta</h1>
-            <p class="text-sm text-zinc-400">Preencha os dados abaixo para se cadastrar</p>
-        </div>
-
-        <!-- Alerta de Erro -->
         <% if (typeof erro !== 'undefined' && erro) { %>
-            <div class="bg-red-500/10 border border-red-500/20 text-red-400 p-3 rounded-lg text-sm flex items-center gap-2">
-                <i class="fa-solid fa-triangle-exclamation"></i>
+            <div class="auth-alert auth-alert--error" role="alert">
+                <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
                 <span><%= erro %></span>
             </div>
         <% } %>
 
-        <!-- Formulário -->
-        <form action="/cadastro" method="POST" class="space-y-4">
-            
-            <!-- Campo Usuário -->
-            <div class="space-y-1.5">
-                <label for="nome" class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Usuário</label>
-                <input type="text" id="nome" name="nome" required
+        <form action="/cadastro" method="POST" class="auth-form">
+            <div>
+                <label for="nome" class="auth-field-label">Usuário</label>
+                <input
+                    type="text"
+                    id="nome"
+                    name="nome"
+                    required
                     value="<%= typeof nome !== 'undefined' ? nome : '' %>"
-                    class="w-full px-4 py-2.5 bg-zinc-950 border border-zinc-800 rounded-lg text-zinc-100 focus:outline-none focus:border-blue-500 transition text-sm"
-                    placeholder="Seu nome">
+                    class="auth-input"
+                    placeholder="Seu nome"
+                    autocomplete="name"
+                >
             </div>
 
-            <!-- Campo E-mail -->
-            <div class="space-y-1.5">
-                <label for="email" class="text-xs font-semibold uppercase tracking-wider text-zinc-400">E-mail</label>
-                <input type="email" id="email" name="email" required
+            <div>
+                <label for="email" class="auth-field-label">E-mail</label>
+                <input
+                    type="email"
+                    id="email"
+                    name="email"
+                    required
                     value="<%= typeof email !== 'undefined' ? email : '' %>"
-                    class="w-full px-4 py-2.5 bg-zinc-950 border border-zinc-800 rounded-lg text-zinc-100 focus:outline-none focus:border-blue-500 transition text-sm"
-                    placeholder="seu@email.com">
+                    class="auth-input"
+                    placeholder="seu@email.com"
+                    autocomplete="email"
+                >
             </div>
 
-            <!-- Campo Senha -->
-            <div class="space-y-1.5">
-                <label for="senha" class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Senha</label>
-                <div class="relative">
-                    <input type="password" id="senha" name="senha" required
-                        class="w-full px-4 py-2.5 bg-zinc-950 border border-zinc-800 rounded-lg text-zinc-100 focus:outline-none focus:border-blue-500 transition text-sm pr-10"
-                        placeholder="••••••••">
-                    <button type="button" onclick="togglePassword('senha', 'eyeIcon1')" class="absolute inset-y-0 right-0 pr-3 flex items-center text-zinc-500 hover:text-zinc-300">
-                        <i id="eyeIcon1" class="fa-solid fa-eye"></i>
+            <div>
+                <label for="senha" class="auth-field-label">Senha</label>
+                <div class="auth-input-wrap">
+                    <input
+                        type="password"
+                        id="senha"
+                        name="senha"
+                        required
+                        class="auth-input auth-input--password"
+                        placeholder="••••••••"
+                        autocomplete="new-password"
+                    >
+                    <button type="button" onclick="togglePassword('senha', 'eyeIcon1')" class="auth-password-toggle" aria-label="Mostrar ou ocultar senha">
+                        <i id="eyeIcon1" class="fa-solid fa-eye" aria-hidden="true"></i>
                     </button>
                 </div>
             </div>
-            
-            <!-- Campo Confirmar Senha -->
-            <div class="space-y-1.5">
-                <label for="confirmarSenha" class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Confirmar Senha</label>
-                <div class="relative">
-                    <input type="password" id="confirmarSenha" name="confirmarSenha" required
-                        class="w-full px-4 py-2.5 bg-zinc-950 border border-zinc-800 rounded-lg text-zinc-100 focus:outline-none focus:border-blue-500 transition text-sm pr-10"
-                        placeholder="••••••••">
-                    <button type="button" onclick="togglePassword('confirmarSenha', 'eyeIcon2')" class="absolute inset-y-0 right-0 pr-3 flex items-center text-zinc-500 hover:text-zinc-300">
-                        <i id="eyeIcon2" class="fa-solid fa-eye"></i>
+
+            <div>
+                <label for="confirmarSenha" class="auth-field-label">Confirmar senha</label>
+                <div class="auth-input-wrap">
+                    <input
+                        type="password"
+                        id="confirmarSenha"
+                        name="confirmarSenha"
+                        required
+                        class="auth-input auth-input--password"
+                        placeholder="••••••••"
+                        autocomplete="new-password"
+                    >
+                    <button type="button" onclick="togglePassword('confirmarSenha', 'eyeIcon2')" class="auth-password-toggle" aria-label="Mostrar ou ocultar confirmação de senha">
+                        <i id="eyeIcon2" class="fa-solid fa-eye" aria-hidden="true"></i>
                     </button>
                 </div>
             </div>
-            
-            <button type="submit" 
-                class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg text-sm transition mt-2">
-                Registrar
-            </button>
 
-            <p class="text-center text-gray-400 mt-4 text-sm">
-                Já tem conta? <a href="/login" class="text-blue-400 hover:underline">Voltar para o Login</a>
+            <button type="submit" class="ui-button ui-button--primary auth-submit">Registrar</button>
+
+            <p class="auth-footer">
+                Já tem conta? <a href="/login" class="auth-link">Voltar para o login</a>
             </p>
         </form>
-    </div>
+    </main>
 
     <script>
         function togglePassword(inputId, iconId) {

@@ -48,14 +48,14 @@ test('cria a aplicação sem consultar ou conectar ao banco', () => {
     assert.equal(app.get('views'), path.resolve(__dirname, '..', 'views'));
 });
 
-test('registra as 16 rotas atuais na aplicação criada', () => {
+test('registra as 18 rotas atuais na aplicação criada', () => {
     const app = criarApp({
         db: criarDbFake(),
         sessionSecret: 'segredo-exclusivo-de-teste'
     });
     const rotas = listarRotasDaAplicacao(app);
 
-    assert.equal(rotas.length, 16);
+    assert.equal(rotas.length, 18);
     assert.deepEqual(rotas, [
         ['GET', '/'],
         ['GET', '/cadastro'],
@@ -69,6 +69,8 @@ test('registra as 16 rotas atuais na aplicação criada', () => {
         ['GET', '/gestao-usuarios/ativos'],
         ['GET', '/login'],
         ['POST', '/login'],
+        ['GET', '/redefinir-senha/:token'],
+        ['POST', '/redefinir-senha'],
         ['POST', '/logout'],
         ['POST', '/admin/alterar-cargo'],
         ['POST', '/admin/aprovar-usuario'],

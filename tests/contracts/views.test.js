@@ -36,7 +36,7 @@ test('todas as views principais renderizam com o contrato atual de dados', async
         ['login', { erro: null }],
         ['cadastro', { erro: null }],
         ['esqueci-senha', { mensagem: null }],
-        ['resetar-senha', { token: 'token-de-teste' }],
+        ['resetar-senha', { token: 'a'.repeat(64), erro: null }],
         ['aviso', { titulo: 'Aviso', mensagem: 'Mensagem de teste' }],
         ['dashboard'],
         ['configuracoes', { querySucesso: false }],
@@ -106,6 +106,7 @@ test('mantém nomes e destinos dos formulários públicos existentes', async () 
     const login = await renderizar('login', { erro: null });
     const cadastro = await renderizar('cadastro', { erro: null });
     const recuperacao = await renderizar('esqueci-senha');
+    const redefinicao = await renderizar('resetar-senha', { token: 'a'.repeat(64), erro: null });
 
     assert.match(login, /<form action="\/login" method="POST"/);
     assert.match(login, /name="email"/);
@@ -117,4 +118,9 @@ test('mantém nomes e destinos dos formulários públicos existentes', async () 
 
     assert.match(recuperacao, /<form action="\/esqueci-senha" method="POST"/);
     assert.match(recuperacao, /name="email"/);
+
+    assert.match(redefinicao, /<form action="\/redefinir-senha" method="POST"/);
+    assert.match(redefinicao, /name="token"/);
+    assert.match(redefinicao, /name="novaSenha"/);
+    assert.match(redefinicao, /name="confirmarSenha"/);
 });

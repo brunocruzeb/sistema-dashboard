@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Definir Nova Senha</title>
+    <meta name="referrer" content="no-referrer">
+    <title>Definir Nova Senha - <%= empresa.nome_empresa %></title>
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-zinc-950 text-zinc-100 min-h-screen flex items-center justify-center p-4">
@@ -11,18 +12,25 @@
     <div class="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-2xl p-8 shadow-2xl space-y-6">
         
         <div class="text-center space-y-2">
+            <img src="<%= empresa.logo_url %>" alt="Logo" class="mx-auto w-16 h-16 mb-2 object-contain">
             <h1 class="text-2xl font-bold tracking-tight text-white">Nova Senha</h1>
             <p class="text-sm text-zinc-400">Escolha uma nova senha para sua conta</p>
         </div>
 
-        <form action="/resetar-senha" method="POST" class="space-y-4">
+        <% if (erro) { %>
+            <div class="bg-red-500/10 border border-red-500/20 text-red-400 p-3 rounded-lg text-sm text-center">
+                <%= erro %>
+            </div>
+        <% } %>
+
+        <% if (token) { %>
+        <form action="/redefinir-senha" method="POST" class="space-y-4">
             <input type="hidden" name="token" value="<%= token %>">
 
-            <!-- Nova Senha -->
             <div class="space-y-1.5">
                 <label for="novaSenha" class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Nova Senha</label>
                 <div class="relative">
-                    <input type="password" id="novaSenha" name="novaSenha" required
+                    <input type="password" id="novaSenha" name="novaSenha" minlength="8" maxlength="72" autocomplete="new-password" required
                         class="w-full px-4 py-2.5 bg-zinc-950 border border-zinc-800 rounded-lg text-zinc-100 focus:outline-none focus:border-blue-500 transition text-sm pr-10">
                     <button type="button" onclick="togglePassword('novaSenha', 'icon1')" class="absolute right-3 top-2.5 text-zinc-500 hover:text-white">
                         <svg id="icon1" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
@@ -30,11 +38,10 @@
                 </div>
             </div>
 
-            <!-- Confirmar Senha -->
             <div class="space-y-1.5">
                 <label for="confirmarSenha" class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Confirmar Nova Senha</label>
                 <div class="relative">
-                    <input type="password" id="confirmarSenha" name="confirmarSenha" required
+                    <input type="password" id="confirmarSenha" name="confirmarSenha" minlength="8" maxlength="72" autocomplete="new-password" required
                         class="w-full px-4 py-2.5 bg-zinc-950 border border-zinc-800 rounded-lg text-zinc-100 focus:outline-none focus:border-blue-500 transition text-sm pr-10">
                     <button type="button" onclick="togglePassword('confirmarSenha', 'icon2')" class="absolute right-3 top-2.5 text-zinc-500 hover:text-white">
                         <svg id="icon2" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
@@ -47,6 +54,11 @@
                 Redefinir Senha
             </button>
         </form>
+        <% } %>
+
+        <p class="text-center text-gray-400 mt-4 text-sm">
+            <a href="/login" class="text-blue-400 hover:underline">Voltar para o Login</a>
+        </p>
     </div>
 
     <script>

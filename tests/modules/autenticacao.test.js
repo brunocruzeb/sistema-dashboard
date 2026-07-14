@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const test = require('node:test');
 
 const { registrarRotasAutenticacao } = require('../../src/modules/autenticacao/routes');
@@ -80,6 +81,8 @@ test('registra somente as rotas públicas de login, cadastro e recuperação', (
         'POST /login',
         'GET /esqueci-senha',
         'POST /esqueci-senha',
+        'GET /redefinir-senha/:token',
+        'POST /redefinir-senha',
         'GET /cadastro',
         'POST /cadastro'
     ]);
@@ -271,6 +274,18 @@ test('recuperação indisponível não consulta o banco quando SMTP não está c
     assert.deepEqual(db.chamadas, []);
 });
 
+test('recuperação rejeita e-mail malformado antes de consultar o banco', async () => {
+    const db = criarDbFake();
+    const rotas = criarRotas({ db, smtpConfigurado: true });
+    const res = criarResposta();
+
+    await rotas.get('POST /esqueci-senha')({ body: { email: 'email-invalido' } }, res);
+
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.corpo, 'Informe um e-mail válido.');
+    assert.deepEqual(db.chamadas, []);
+});
+
 test('recuperação grava token de uma hora e envia o link com a URL configurada', async () => {
     const db = criarDbFake([[{ affectedRows: 1 }]]);
     const emails = [];
@@ -293,19 +308,21 @@ test('recuperação grava token de uma hora e envia o link com a URL configurada
     assert.equal(db.chamadas.length, 1);
     assert.equal(
         db.chamadas[0].sql,
-        'UPDATE usuarios SET reset_token = ?, reset_expires = DATE_ADD(NOW(), INTERVAL 1 HOUR) WHERE email = ?'
+        'UPDATE usuarios SET reset_token_hash = ?, reset_expires_at = DATE_ADD(NOW(), INTERVAL 1 HOUR) WHERE email = ?'
     );
-    const [token, email] = db.chamadas[0].parametros;
-    assert.match(token, /^[a-f0-9]{40}$/);
+    const [tokenHash, email] = db.chamadas[0].parametros;
+    assert.match(tokenHash, /^[a-f0-9]{64}$/);
     assert.equal(email, 'pessoa@example.test');
     assert.equal(emails.length, 1);
     assert.equal(emails[0].from, '"FD Técnicos" <sistema@example.test>');
     assert.equal(emails[0].to, email);
-    assert.match(emails[0].text, new RegExp(`https://painel\\.example\\.test/redefinir-senha/${token}$`));
-    assert.equal(res.corpo, 'Um e-mail foi enviado com as instruções para redefinir sua senha.');
+    const token = emails[0].text.match(/\/redefinir-senha\/([a-f0-9]{64})$/)?.[1];
+    assert.ok(token);
+    assert.equal(crypto.createHash('sha256').update(token).digest('hex'), tokenHash);
+    assert.equal(res.corpo, 'Se o e-mail estiver cadastrado, enviaremos as instruções para redefinir a senha.');
 });
 
-test('recuperação mantém as respostas para e-mail inexistente e falha de envio', async t => {
+test('recuperação evita enumeração de e-mail e invalida token quando o envio falha', async t => {
     await t.test('e-mail inexistente', async () => {
         const rotas = criarRotas({
             db: criarDbFake([[{ affectedRows: 0 }]]),
@@ -315,12 +332,12 @@ test('recuperação mantém as respostas para e-mail inexistente e falha de envi
 
         await rotas.get('POST /esqueci-senha')({ body: { email: 'ausente@example.test' } }, res);
 
-        assert.equal(res.corpo, 'E-mail não encontrado.');
+        assert.equal(res.corpo, 'Se o e-mail estiver cadastrado, enviaremos as instruções para redefinir a senha.');
     });
 
     await t.test('falha de envio', async () => {
         const rotas = criarRotas({
-            db: criarDbFake([[{ affectedRows: 1 }]]),
+            db: criarDbFake([[{ affectedRows: 1 }], [{ affectedRows: 1 }]]),
             smtpConfigurado: true,
             enviarEmail: async () => false
         });
@@ -331,6 +348,91 @@ test('recuperação mantém as respostas para e-mail inexistente e falha de envi
         assert.equal(res.statusCode, 503);
         assert.equal(res.corpo, 'Não foi possível enviar o e-mail de recuperação. Tente novamente mais tarde.');
     });
+});
+
+test('link de recuperação válido renderiza o formulário e link expirado é rejeitado', async t => {
+    const token = 'a'.repeat(64);
+
+    await t.test('token válido', async () => {
+        const db = criarDbFake([[[{ id: 7 }]]]);
+        const rotas = criarRotas({ db });
+        const res = criarResposta();
+
+        await rotas.get('GET /redefinir-senha/:token')({ params: { token } }, res);
+
+        assert.equal(res.view, 'resetar-senha');
+        assert.deepEqual(res.dadosView, { token, erro: null });
+        assert.deepEqual(db.chamadas, [{
+            sql: 'SELECT id FROM usuarios WHERE reset_token_hash = ? AND reset_expires_at > NOW() LIMIT 1',
+            parametros: [crypto.createHash('sha256').update(token).digest('hex')]
+        }]);
+    });
+
+    await t.test('token expirado', async () => {
+        const rotas = criarRotas({ db: criarDbFake([[[]]]) });
+        const res = criarResposta();
+
+        await rotas.get('GET /redefinir-senha/:token')({ params: { token } }, res);
+
+        assert.equal(res.statusCode, 400);
+        assert.equal(res.dadosView.token, null);
+        assert.match(res.dadosView.erro, /inválido ou expirou/);
+    });
+});
+
+test('redefinição valida a confirmação e consome o token ao atualizar a senha', async () => {
+    const token = 'b'.repeat(64);
+    const db = criarDbFake([[{ affectedRows: 1 }]]);
+    const hashes = [];
+    const rotas = criarRotas({
+        db,
+        bcryptApi: {
+            async hash(...argumentos) {
+                hashes.push(argumentos);
+                return 'hash-seguro';
+            }
+        }
+    });
+    const res = criarResposta();
+
+    await rotas.get('POST /redefinir-senha')({
+        body: { token, novaSenha: 'nova-senha-segura', confirmarSenha: 'nova-senha-segura' }
+    }, res);
+
+    assert.deepEqual(hashes, [['nova-senha-segura', 10]]);
+    assert.deepEqual(db.chamadas, [{
+        sql: 'UPDATE usuarios SET senha = ?, reset_token_hash = NULL, reset_expires_at = NULL WHERE reset_token_hash = ? AND reset_expires_at > NOW()',
+        parametros: ['hash-seguro', crypto.createHash('sha256').update(token).digest('hex')]
+    }]);
+    assert.equal(res.view, 'aviso');
+    assert.equal(res.dadosView.titulo, 'Senha Redefinida');
+});
+
+test('redefinição rejeita senhas divergentes antes de criar hash ou consultar o banco', async () => {
+    const db = criarDbFake();
+    let hashes = 0;
+    const rotas = criarRotas({
+        db,
+        bcryptApi: {
+            async hash() {
+                hashes += 1;
+            }
+        }
+    });
+    const res = criarResposta();
+
+    await rotas.get('POST /redefinir-senha')({
+        body: {
+            token: 'c'.repeat(64),
+            novaSenha: 'primeira-senha',
+            confirmarSenha: 'segunda-senha'
+        }
+    }, res);
+
+    assert.equal(res.statusCode, 400);
+    assert.match(res.dadosView.erro, /não coincidem/);
+    assert.equal(hashes, 0);
+    assert.deepEqual(db.chamadas, []);
 });
 
 test('cadastro preserva a consulta de duplicidade e o redirecionamento existente', async () => {

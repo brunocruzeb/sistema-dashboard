@@ -40,6 +40,8 @@ test('preserva o mapa atual de rotas durante as primeiras extrações', () => {
         ['GET', '/gestao-usuarios/ativos'],
         ['GET', '/login'],
         ['POST', '/login'],
+        ['GET', '/redefinir-senha/:token'],
+        ['POST', '/redefinir-senha'],
         ['POST', '/logout'],
         ['POST', '/admin/alterar-cargo'],
         ['POST', '/admin/aprovar-usuario'],

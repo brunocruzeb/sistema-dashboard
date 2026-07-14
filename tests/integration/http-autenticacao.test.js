@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const http = require('node:http');
 const test = require('node:test');
 
@@ -32,6 +33,21 @@ function criarDbFake(usuarios) {
                 return [usuario ? [{ cargo_id: usuario.cargo_id, status: usuario.status }] : []];
             }
 
+            if (sql === 'SELECT id FROM usuarios WHERE reset_token_hash = ? AND reset_expires_at > NOW() LIMIT 1') {
+                const usuario = [...usuariosPorId.values()]
+                    .find(item => item.reset_token_hash === parametros[0]);
+                return [usuario ? [{ id: usuario.id }] : []];
+            }
+
+            if (sql === 'UPDATE usuarios SET senha = ?, reset_token_hash = NULL, reset_expires_at = NULL WHERE reset_token_hash = ? AND reset_expires_at > NOW()') {
+                const usuario = [...usuariosPorId.values()]
+                    .find(item => item.reset_token_hash === parametros[1]);
+                if (!usuario) return [{ affectedRows: 0 }];
+                usuario.senha = parametros[0];
+                usuario.reset_token_hash = null;
+                return [{ affectedRows: 1 }];
+            }
+
             throw new Error(`Consulta inesperada no teste HTTP: ${sql}`);
         }
     };
@@ -44,6 +60,10 @@ function criarAplicacaoTeste(usuarios) {
         bcryptApi: {
             async compare(senha, hash) {
                 return senha === 'senha-correta' && hash === 'hash-de-teste';
+            },
+            async hash(senha, custo) {
+                assert.equal(custo, 10);
+                return `hash:${senha}`;
             }
         }
     });
@@ -239,4 +259,45 @@ test('autorização HTTP nega usuário comum e permite administrador ativo', asy
     assert.match(acessoComum.corpo, /Acesso Negado!/);
     assert.equal(acessoAdmin.statusCode, 200);
     assert.match(acessoAdmin.corpo, /Configurações do Sistema/);
+});
+
+test('redefinição HTTP valida o link e consome o token após trocar a senha', async t => {
+    const token = 'd'.repeat(64);
+    const usuario = {
+        ...usuarioComum,
+        reset_token_hash: crypto.createHash('sha256').update(token).digest('hex')
+    };
+    const app = criarAplicacaoTeste([usuario]);
+    const porta = await iniciarServidorTeste(t, app);
+
+    const formulario = await requisitar(porta, {
+        caminho: `/redefinir-senha/${token}`
+    });
+    const redefinicao = await requisitar(porta, {
+        caminho: '/redefinir-senha',
+        metodo: 'POST',
+        formulario: {
+            token,
+            novaSenha: 'senha-nova-segura',
+            confirmarSenha: 'senha-nova-segura'
+        }
+    });
+    const reutilizacao = await requisitar(porta, {
+        caminho: '/redefinir-senha',
+        metodo: 'POST',
+        formulario: {
+            token,
+            novaSenha: 'outra-senha-segura',
+            confirmarSenha: 'outra-senha-segura'
+        }
+    });
+
+    assert.equal(formulario.statusCode, 200);
+    assert.match(formulario.corpo, /action="\/redefinir-senha"/);
+    assert.equal(redefinicao.statusCode, 200);
+    assert.match(redefinicao.corpo, /Senha Redefinida/);
+    assert.equal(usuario.senha, 'hash:senha-nova-segura');
+    assert.equal(usuario.reset_token_hash, null);
+    assert.equal(reutilizacao.statusCode, 400);
+    assert.match(reutilizacao.corpo, /inválido ou expirou/);
 });

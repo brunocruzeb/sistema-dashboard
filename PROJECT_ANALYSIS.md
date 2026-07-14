@@ -4,7 +4,7 @@
 
 Este documento registra o estado técnico do projeto em 14 de julho de 2026, após a modularização incremental dos principais fluxos. Ele deve ser atualizado quando uma mudança alterar arquitetura, contratos, riscos, configuração ou operação.
 
-A análise foi produzida pela leitura do repositório e por testes locais isolados. O banco não foi consultado, o servidor de produção não foi iniciado, nenhum e-mail real foi enviado e o bootstrap legado de schema e administrador não foi executado. Informações dependentes do ambiente real são apresentadas como incertezas.
+A análise foi produzida pela leitura do repositório, por testes locais isolados e pela consulta somente leitura dos metadados da tabela `usuarios`. Nenhum registro foi lido ou alterado, o servidor de produção não foi iniciado, nenhum e-mail real foi enviado e o bootstrap legado de schema e administrador não foi executado. Informações ainda dependentes do ambiente real são apresentadas como incertezas.
 
 ## Resumo executivo
 
@@ -19,7 +19,7 @@ O runtime implementa parcialmente:
 - listagem de usuários pendentes e não pendentes;
 - configuração de nome, descrição e logo da empresa;
 - e-mails de cadastro e aprovação;
-- início incompleto da recuperação de senha;
+- recuperação de senha com token expirável, hash e consumo único;
 - dashboard geral ainda sem conteúdo operacional.
 
 Clientes, ordens de serviço e chamados aparecem somente na navegação ou em referências históricas do bootstrap removido. Esses itens não devem ser tratados como módulos funcionais.
@@ -36,7 +36,7 @@ O projeto continua sendo um monólito, agora organizado por fluxos verticais:
 - middlewares de segurança e contexto foram extraídos;
 - e-mail e fluxo de logos foram isolados;
 - a aplicação aceita dependências falsas em testes;
-- existem 114 testes automatizados aprovados.
+- existem 121 testes automatizados aprovados.
 
 O estado atual integra o primeiro baseline auditado do branch `main`, permitindo revisão e rollback das próximas mudanças incrementais.
 
@@ -66,9 +66,10 @@ Etapas concluídas:
 20. extração do SQL e do ciclo transacional de gestão de usuários para um repositório próprio;
 21. extração do SQL de configurações para um repositório próprio, preservando atualização otimista e compensações de arquivos;
 22. extração das regras transacionais de alteração de cargo para um serviço de aplicação independente de HTTP;
-23. testes HTTP isolados de aprovação administrativa e configurações, incluindo multipart e conflito otimista.
+23. testes HTTP isolados de aprovação administrativa e configurações, incluindo multipart e conflito otimista;
+24. conclusão da recuperação de senha com token armazenado como hash, expiração, uso único e migration reversível.
 
-Essas etapas preservaram as 16 rotas atuais, nomes de sessão, `res.locals`, SQL, mensagens e ordem dos middlewares.
+O runtime possui 18 rotas. As extrações preservaram os contratos existentes; a conclusão da recuperação adicionou duas rotas e substituiu a consulta legada que referenciava colunas inexistentes no schema real.
 
 ## Arquitetura atual
 
@@ -224,7 +225,7 @@ Cada módulo mantém `routes.js` e `controller.js` próximos; os três fluxos pe
 
 ### Controllers
 
-- `modules/autenticacao/controller.js`: responde por login, regeneração da sessão, cadastro e solicitação de recuperação.
+- `modules/autenticacao/controller.js`: responde por login, regeneração da sessão, cadastro, solicitação e conclusão da recuperação.
 - `modules/gestao-usuarios/controller.js`: coordena listagens, recusa e tradução HTTP da alteração de cargos.
 - `modules/configuracoes/controller.js`: valida e coordena atualização otimista e compensação de logos.
 - `modules/navegacao/controller.js`: renderiza dashboard, redireciona a raiz e encerra a sessão.
@@ -233,7 +234,7 @@ Os controllers recebem dependências por fábrica quando o fluxo precisa de serv
 
 ### Repositório de autenticação
 
-`modules/autenticacao/repository.js` concentra a busca parametrizada por e-mail, a gravação do token de recuperação, a verificação de duplicidade e a criação com cargo pendente. A extração preservou literalmente o SQL e seus parâmetros e não alterou schema nem dados.
+`modules/autenticacao/repository.js` concentra a busca parametrizada por e-mail, a gravação e validação do hash do token, a atualização atômica da nova senha, a verificação de duplicidade e a criação com cargo pendente. `token-recuperacao.js` concentra geração, formato e SHA-256 do token. O token apresentado ao usuário não é persistido diretamente.
 
 ### Repositório de gestão de usuários
 
@@ -267,7 +268,7 @@ A avaliação não identificou benefício atual em criar serviços para autentic
 - `login.ejs`: autenticação.
 - `cadastro.ejs`: solicitação de acesso.
 - `esqueci-senha.ejs`: início da recuperação.
-- `resetar-senha.ejs`: formulário órfão, ainda sem rota.
+- `resetar-senha.ejs`: validação e formulário de definição da nova senha.
 - `aviso.ejs`: confirmação de cadastro.
 - `dashboard.ejs`: dashboard geral vazio.
 - `configuracoes.ejs`: identidade e upload de logo.
@@ -310,6 +311,8 @@ O frontend ainda depende de Tailwind, Font Awesome e placeholder por URLs extern
 | POST | `/login` | Pública | Autentica e grava sessão |
 | GET | `/esqueci-senha` | Pública | Renderiza solicitação |
 | POST | `/esqueci-senha` | Pública | Cria token e tenta enviar e-mail |
+| GET | `/redefinir-senha/:token` | Token de recuperação | Valida token e renderiza nova senha |
+| POST | `/redefinir-senha` | Token de recuperação | Valida e atualiza a senha, consumindo o token |
 | GET | `/cadastro` | Pública | Renderiza cadastro |
 | POST | `/cadastro` | Pública | Cria usuário pendente |
 | POST | `/admin/alterar-cargo` | Administrador + CSRF | Altera cargo |
@@ -324,8 +327,6 @@ O frontend ainda depende de Tailwind, Font Awesome e placeholder por URLs extern
 
 ### Links sem rota correspondente
 
-- `/redefinir-senha/:token`;
-- `/resetar-senha`;
 - `/visualizar-clientes`;
 - `/cadastrar-cliente`;
 - `/listar-os`;
@@ -376,12 +377,13 @@ Exclui somente quando o ID existe e o usuário ainda possui `cargo_id = 5`.
 ### Recuperação de senha
 
 - Requer SMTP configurado.
-- Gera 20 bytes aleatórios em hexadecimal.
-- Armazena token e expiração de uma hora.
+- Gera 32 bytes aleatórios em hexadecimal.
+- Persiste somente o SHA-256 do token e uma expiração de uma hora.
 - Usa `APP_BASE_URL` ou `http://localhost:3000`.
-- Informa quando o e-mail não existe.
-
-O fluxo continua incompleto porque não há rota para consumir o token ou atualizar a senha. O token é armazenado diretamente e não existe lógica de uso único.
+- Responde de forma idêntica para e-mail existente ou ausente.
+- Invalida o token se o envio falhar.
+- Exige senha confirmada de 8 a 72 bytes e cria o hash com bcrypt de custo 10.
+- Atualiza a senha e limpa token e expiração na mesma consulta condicionada à validade, impedindo reutilização.
 
 ### Configurações e logos
 
@@ -416,7 +418,9 @@ As consultas de runtime observadas são parametrizadas.
 
 O bootstrap legado que misturava DDL, seeds e criação de administrador foi removido. Ele divergia das consultas do runtime e não constituía uma fonte confiável do schema.
 
-O projeto não possui atualmente migrations, seeds ou criação automática de administrador. Antes de introduzir qualquer um desses mecanismos, é necessário confirmar o schema real, preparar migrations incrementais e reversíveis e separar dados operacionais de estrutura do banco.
+A tabela `usuarios` foi inspecionada em modo somente leitura em 14 de julho de 2026. Ela não possuía colunas de recuperação, embora a consulta legada referenciasse `reset_token` e `reset_expires`. Após backup, a migration `20260714_001_adiciona_recuperacao_senha.sql` foi aplicada ao banco configurado durante a implementação e foram verificados `reset_token_hash`, `reset_expires_at` e o índice único do hash. Outros ambientes ainda precisam executar a migration explicitamente. Existe rollback correspondente, que não foi executado.
+
+O projeto não possui seeds, criação automática de administrador nem executor de migrations. DDL continua dependendo de backup, revisão do ambiente e autorização explícita.
 
 ## Sessões e segurança
 
@@ -442,7 +446,6 @@ O projeto não possui atualmente migrations, seeds ou criação automática de a
 - Login, cadastro e recuperação não possuem rate limiting.
 - Operações públicas mutáveis não possuem CSRF.
 - Recuperação permite enumeração de e-mail.
-- Token de recuperação é armazenado diretamente.
 - `Referer` é usado como destino de redirecionamento administrativo.
 - Não há Helmet, CSP completa ou política de URLs externas.
 - Não há auditoria de ações administrativas.
@@ -480,7 +483,7 @@ Scripts disponíveis:
 
 Estado atual:
 
-- 114 testes aprovados;
+- 121 testes aprovados;
 - nenhum teste exige banco real;
 - nenhum teste envia e-mail;
 - testes de logos usam memória ou diretório temporário;
@@ -489,7 +492,7 @@ Estado atual:
 
 Cobertura atual:
 
-- mapa das 16 rotas;
+- mapa das 18 rotas;
 - contratos e renderização das views;
 - visibilidade administrativa na sidebar;
 - autenticação e autorização dos middlewares;
@@ -500,10 +503,11 @@ Cobertura atual:
 - PNG, JPEG, WebP, redimensionamento e arquivos inválidos;
 - gravação exclusiva e remoção segura de logos;
 - separação de `criarApp()` e `app.listen()`;
-- regras de login, incluindo ordem e falha da regeneração da sessão, cadastro e recuperação com dependências falsas;
+- regras de login, incluindo ordem e falha da regeneração da sessão, cadastro e recuperação completa com dependências falsas;
 - método, token CSRF, destruição da sessão e redirecionamento do logout;
 - cadeia HTTP real de parser, cookie, regeneração de sessão, CSRF e autorização com banco falso;
 - cadeia HTTP de aprovação administrativa e configurações, incluindo upload multipart e compensação em conflito otimista;
+- cadeia HTTP de validação e consumo único do token de recuperação;
 - configuração do pool, ausência de conexão implícita, verificação sob demanda, propagação de falha e encerramento explícito;
 - ordem do bootstrap, registro de sinais e encerramento seguro diante de falhas do banco ou servidor;
 - contrato arquitetural que impede SQL e construção de respostas dentro das rotas;
@@ -515,7 +519,7 @@ Cobertura atual:
 Limitações dos testes:
 
 - a cobertura HTTP inclui autenticação, sessão, logout, autorização, aprovação administrativa e caminhos centrais de configurações;
-- recusa, listagens e outros erros administrativos, além da recuperação, ainda são exercitados principalmente em testes isolados;
+- recusa, listagens e outros erros administrativos ainda são exercitados principalmente em testes isolados;
 - os testes HTTP usam banco falso e `MemoryStore`, não banco ou session store isolados de produção;
 - não usam banco isolado;
 - não verificam migrations;
@@ -529,7 +533,7 @@ Limitações dos testes:
 - Configurações são consultadas em toda requisição que alcança o middleware.
 - Cargo e status são consultados em toda requisição autenticada.
 - Regras de visibilidade permanecem parcialmente duplicadas nas views.
-- Não existe ainda um mecanismo versionado para migrations e provisionamento inicial.
+- Existe uma primeira migration SQL versionada, mas ainda não há executor, tabela de histórico ou provisionamento inicial.
 
 ## Duplicação e problemas visuais
 
@@ -622,8 +626,8 @@ Botões e formulários não substituem autorização do backend. Campos CSRF dev
 
 ### Crítica
 
-1. Confirmar o schema real e criar migrations versionadas.
-2. Completar a recuperação de senha com token seguro, expiração e uso único.
+1. Adicionar integração com banco isolado para validar migrations e concorrência.
+2. Introduzir controle explícito de histórico de migrations antes da próxima mudança estrutural.
 3. Substituir `MemoryStore` em produção.
 
 ### Alta
@@ -685,13 +689,13 @@ Manter o monólito modular atual, sem criar camadas vazias nem reescrever a apli
 
 O acesso SQL dos três fluxos persistentes e o único serviço de aplicação atualmente justificado já foram extraídos. O próximo ciclo deve continuar incrementalmente, sem criar camadas vazias. Ordem recomendada:
 
-1. confirmar o schema real e planejar migrations antes de completar a recuperação de senha;
-2. completar a recuperação com token armazenado de forma segura, expiração e uso único;
-3. ampliar os caminhos HTTP administrativos restantes e adicionar integração com banco isolado;
+1. adicionar integração com banco isolado e controle de histórico para validar migrations automaticamente;
+2. ampliar os caminhos HTTP administrativos restantes;
+3. validar migrations automaticamente antes de ampliar mudanças de schema;
 4. reavaliar novos serviços somente quando regras futuras justificarem a camada;
 5. consolidar views e assets em mudanças posteriores.
 
-A regeneração de sessão e a mudança de logout foram concluídas em alterações independentes. A recuperação de senha deve permanecer em um diff separado porque modifica outro contrato de segurança.
+A regeneração de sessão, a mudança de logout e a recuperação completa foram concluídas em alterações independentes. A migration foi aplicada ao banco configurado durante a implementação, mas permanece sem aplicação automática em outros ambientes.
 
 A substituição do `MemoryStore` em produção continua sendo uma prioridade operacional crítica separada, pois exige configuração e pode exigir infraestrutura e dependência próprias.
 
@@ -724,7 +728,7 @@ Automação futura pode verificar comandos, links, estrutura e cobertura mínima
 
 ## Informações ainda desconhecidas
 
-- Schema e dados reais do banco.
+- Schema completo e dados reais do banco; somente os metadados de `usuarios` foram confirmados.
 - Índices, constraints ou correções manuais existentes.
 - Se o bootstrap legado removido já foi executado em algum ambiente.
 - Versão oficial de Node.js em produção.

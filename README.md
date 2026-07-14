@@ -4,7 +4,7 @@ Painel administrativo para uma empresa de assistência técnica, desenvolvido co
 
 O sistema oferece autenticação, solicitação e aprovação de acesso, gerenciamento de cargos e personalização da identidade da empresa. Existem referências preliminares a clientes, ordens de serviço e chamados, mas esses módulos ainda não estão implementados no runtime.
 
-> **Estado do projeto:** aplicação em desenvolvimento e em refatoração incremental. Os principais fluxos já foram separados em módulos testáveis, preservando as 16 rotas e regras atuais.
+> **Estado do projeto:** aplicação em desenvolvimento e em evolução incremental. Os principais fluxos estão separados em módulos testáveis e o runtime possui 18 rotas.
 
 ## Funcionalidades atuais
 
@@ -17,7 +17,7 @@ O sistema oferece autenticação, solicitação e aprovação de acesso, gerenci
 - Configuração de nome, descrição e logo da empresa.
 - Upload validado de logos PNG, JPEG e WebP.
 - Envio de e-mails de cadastro e aprovação quando o SMTP está configurado.
-- Início do fluxo de recuperação de senha, ainda incompleto.
+- Recuperação de senha com token expirável, armazenado como hash e invalidado após o uso.
 
 ## Tecnologias
 
@@ -50,7 +50,7 @@ src/bootstrap.js
 src/app.js
    |-- configura Express, sessão e views
    |-- registra middlewares globais
-   |-- compõe as 16 rotas atuais
+   |-- compõe as 18 rotas atuais
    `-- recebe dependências por injeção
           |
           |-- src/modules/      # rotas e controllers; persistência extraída por fluxo
@@ -76,7 +76,7 @@ Importar `src/app.js` não inicia servidor nem carrega a infraestrutura de banco
 │   │   ├── csrf.js
 │   │   └── upload-logo.js
 │   ├── modules/
-│   │   ├── autenticacao/            # routes.js, controller.js e repository.js
+│   │   ├── autenticacao/            # Rotas, controller, repository e utilitário de token
 │   │   ├── configuracoes/            # routes.js, controller.js e repository.js
 │   │   ├── gestao-usuarios/          # routes.js, controller.js, service.js e repository.js
 │   │   └── navegacao/                # routes.js e controller.js
@@ -84,6 +84,7 @@ Importar `src/app.js` não inicia servidor nem carrega a infraestrutura de banco
 │       ├── armazenamento-logo.js
 │       ├── email.js
 │       └── processamento-logo.js
+├── migrations/                     # Migration SQL incremental e rollback correspondente
 ├── tests/
 │   ├── contracts/                   # Arquitetura, rotas e views
 │   ├── infrastructure/              # Banco com dependências falsas
@@ -150,7 +151,7 @@ O runtime usa consultas parametrizadas nas tabelas `usuarios`, `cargos` e `confi
 
 `src/infrastructure/database.js` possui exports explícitos para o cliente, verificação e encerramento. `src/bootstrap.js` verifica a conexão antes de abrir a porta e encerra servidor e pool em `SIGINT` ou `SIGTERM`.
 
-Os antigos arquivos da raiz responsáveis pela entrada, pelo banco e pela criação de schema/administrador foram removidos. O projeto não possui atualmente migration, seed ou criação automática de administrador. O bootstrap legado não representava de forma confiável o schema usado pelo runtime e não deve ser reconstruído sem confirmar o banco real.
+Os antigos arquivos da raiz responsáveis pela entrada, pelo banco e pela criação de schema/administrador foram removidos. O projeto não possui seed ou criação automática de administrador. A migration incremental de recuperação de senha fica em `migrations/` com rollback correspondente e não é executada pelo bootstrap.
 
 Antes de executar qualquer DDL ou migration:
 
@@ -177,6 +178,8 @@ O comando executa `node src/server.js`. O servidor usa atualmente a porta fixa `
 | `/login` | Autenticação |
 | `/cadastro` | Solicitação de acesso |
 | `/esqueci-senha` | Início da recuperação de senha |
+| `/redefinir-senha/:token` | Validação do link e formulário de nova senha |
+| `/redefinir-senha` | Redefinição da senha por POST |
 | `/dashboard` | Painel geral autenticado |
 | `/gestao-usuarios` | Usuários pendentes |
 | `/gestao-usuarios/ativos` | Usuários não pendentes |
@@ -203,11 +206,11 @@ npm run check
 
 Estado da suíte em 14 de julho de 2026:
 
-- 114 testes aprovados;
-- caracterização das 16 rotas;
+- 121 testes aprovados;
+- caracterização das 18 rotas;
 - renderização e contratos essenciais das views;
 - autenticação e autorização dos middlewares;
-- regras de login, incluindo regeneração da sessão, logout com CSRF, cadastro e início da recuperação de senha;
+- regras de login, incluindo regeneração da sessão, logout com CSRF, cadastro e recuperação completa de senha;
 - transações, rollback e proteções da gestão administrativa;
 - atualização otimista e compensações do fluxo de configurações;
 - contexto global de empresa e usuário;
@@ -219,16 +222,15 @@ Estado da suíte em 14 de julho de 2026:
 - ordem e falhas da inicialização, além do encerramento por sinais, com bootstrap falso;
 - separação arquitetural entre composição, rotas, controllers e repositórios extraídos;
 - fluxo HTTP isolado de login, regeneração da sessão, logout com CSRF e autorização administrativa;
-- aprovação administrativa e atualizações de configurações, inclusive multipart e conflito otimista, pelo fluxo HTTP real.
+- aprovação administrativa e atualizações de configurações, inclusive multipart e conflito otimista, pelo fluxo HTTP real;
+- validação, consumo único e troca de senha pelo fluxo HTTP real com banco falso.
 
 Ainda falta ampliar os testes HTTP aos caminhos administrativos restantes, além de integração com banco isolado e validação de migrations.
 
 ## Segurança e limitações conhecidas
 
-- O schema real do banco ainda não foi confirmado.
-- Não existem migrations versionadas.
-- A recuperação de senha não funciona de ponta a ponta.
-- O token de recuperação é armazenado diretamente e a resposta permite enumeração de e-mails.
+- A estrutura de `usuarios` foi confirmada e a migration de recuperação foi aplicada e verificada no banco configurado durante esta implementação, em 14 de julho de 2026. Outros ambientes ainda precisam aplicá-la explicitamente.
+- O projeto ainda não possui executor ou histórico automatizado de migrations.
 - A sessão ainda usa o `MemoryStore` padrão.
 - O login regenera o identificador da sessão após validar credenciais, cargo e status, sem preservar dados da sessão anterior.
 - O logout usa POST com token CSRF e destrói a sessão antes de redirecionar ao login.
@@ -264,12 +266,13 @@ Já concluído:
 20. extração do SQL e do ciclo transacional de gestão de usuários para `src/modules/gestao-usuarios/repository.js`;
 21. extração do SQL de configurações para `src/modules/configuracoes/repository.js`, preservando a atualização otimista e as compensações de logo;
 22. extração das regras transacionais de alteração de cargo para `src/modules/gestao-usuarios/service.js`, sem dependência de HTTP;
-23. testes HTTP isolados de aprovação administrativa e configurações com formulário e multipart.
+23. testes HTTP isolados de aprovação administrativa e configurações com formulário e multipart;
+24. recuperação completa de senha com token seguro, expiração, consumo único e migration reversível.
 
 Próximas etapas recomendadas:
 
-1. confirmar o schema real e criar migrations antes de completar a recuperação de senha;
-2. ampliar os caminhos HTTP administrativos restantes e adicionar integração com banco isolado;
+1. adicionar integração com banco isolado e controle de histórico para validar migrations automaticamente;
+2. ampliar os caminhos HTTP administrativos restantes;
 3. reavaliar novos serviços somente quando regras futuras justificarem a camada.
 
 A substituição do `MemoryStore` em produção permanece uma tarefa operacional crítica separada, pois depende da configuração e possivelmente de infraestrutura e dependência próprias.

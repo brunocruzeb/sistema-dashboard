@@ -4,7 +4,7 @@
 
 Este documento registra o estado técnico do projeto em 14 de julho de 2026, após a modularização incremental dos principais fluxos. Ele deve ser atualizado quando uma mudança alterar arquitetura, contratos, riscos, configuração ou operação.
 
-A análise foi produzida pela leitura do repositório, por testes locais isolados e por consultas autorizadas e somente leitura dos metadados do schema. Nenhum registro foi lido ou alterado, o servidor de produção não foi iniciado, nenhum e-mail real foi enviado e o bootstrap legado de schema e administrador não foi executado. Informações ainda dependentes de dados ou de outros ambientes são apresentadas como incertezas.
+A análise foi produzida pela leitura do repositório, por testes locais isolados e por consultas autorizadas dos metadados do schema. Nenhum registro de negócio foi lido ou alterado; a única escrita posterior foi a criação do histórico e o registro autorizado da migration já refletida no schema. O servidor de produção não foi iniciado, nenhum e-mail real foi enviado e o bootstrap legado de schema e administrador não foi executado. Informações ainda dependentes de dados ou de outros ambientes são apresentadas como incertezas.
 
 ## Resumo executivo
 
@@ -36,7 +36,7 @@ O projeto continua sendo um monólito, agora organizado por fluxos verticais:
 - middlewares de segurança e contexto foram extraídos;
 - e-mail e fluxo de logos foram isolados;
 - a aplicação aceita dependências falsas em testes;
-- existem 132 testes automatizados aprovados na suíte padrão e um teste de integração aprovado em MariaDB efêmero.
+- existem 135 testes automatizados aprovados na suíte padrão e seis testes aprovados na integração com MariaDB efêmero.
 
 O estado atual integra o primeiro baseline auditado do branch `main`, permitindo revisão e rollback das próximas mudanças incrementais.
 
@@ -429,9 +429,9 @@ O bootstrap legado que misturava DDL, seeds e criação de administrador foi rem
 
 A tabela `usuarios` foi inspecionada em modo somente leitura em 14 de julho de 2026. Ela não possuía colunas de recuperação, embora a consulta legada referenciasse `reset_token` e `reset_expires`. Após backup, a migration `20260714_001_adiciona_recuperacao_senha.sql` foi aplicada ao banco configurado durante a implementação e foram verificados `reset_token_hash`, `reset_expires_at` e o índice único do hash. Outros ambientes ainda precisam executar a migration explicitamente. Existe rollback correspondente, que não foi executado.
 
-O projeto não possui seeds nem criação automática de administrador. O executor administrativo em `scripts/migrate.js` aplica ou reverte pares versionados, registra checksum e data em `schema_migrations`, recusa histórico divergente e usa lock exclusivo. Ele não é chamado pelo bootstrap. A definição normalizada e sem dados do ambiente inspecionado está em `schema/20260715_schema_vigente.sql`; o provisionamento funcional ainda depende dos registros fixos e de uma estratégia aprovada para dados iniciais. DDL continua dependendo de backup, revisão do ambiente e autorização explícita.
+O projeto não possui seeds nem criação automática de administrador. O executor administrativo em `scripts/migrate.js` aplica ou reverte pares versionados, registra checksum e data em `schema_migrations`, recusa histórico divergente e usa lock exclusivo. Ele não é chamado pelo bootstrap. Para o único caso legado conhecido, `scripts/adopt-password-reset-migration.js` adota exclusivamente `20260714_001_adiciona_recuperacao_senha`: exige confirmação com o ID completo e valida checksum fixo, colunas, tipos, nulabilidade, índice único e histórico sob o mesmo lock antes de registrar. O procedimento é idempotente e não reaplica o `ALTER TABLE`. Em 15 de julho de 2026 ele foi executado sob autorização separada; o estado passou de `pendente` para `aplicada`. A definição normalizada e sem dados do ambiente inspecionado está em `schema/20260715_schema_vigente.sql`; o provisionamento funcional ainda depende dos registros fixos e de uma estratégia aprovada para dados iniciais. DDL continua dependendo de backup, revisão do ambiente e autorização explícita.
 
-Em 15 de julho de 2026, a inspeção completa de metadados confirmou oito tabelas: `cargos`, `usuarios`, `configuracoes`, `clientes`, `ordens_servico`, `os_anexos`, `os_servicos` e `password_resets`. As cinco últimas estruturas não são consumidas pelo runtime atual e não representam módulos implementados. O inventário e as divergências em relação ao plano estão em `docs/SCHEMA-ATUAL.md`.
+Em 15 de julho de 2026, a inspeção completa de metadados confirmou oito tabelas de aplicação: `cargos`, `usuarios`, `configuracoes`, `clientes`, `ordens_servico`, `os_anexos`, `os_servicos` e `password_resets`. A reconciliação acrescentou somente a nona tabela administrativa, `schema_migrations`. As cinco estruturas preliminares ou legadas não são consumidas pelo runtime atual e não representam módulos implementados. O inventário e as divergências em relação ao plano estão em `docs/SCHEMA-ATUAL.md`.
 
 ## Sessões e segurança
 
@@ -491,7 +491,8 @@ Scripts disponíveis:
 
 - `npm test`: executa `node --test tests`.
 - `npm run check`: valida a sintaxe da entrada, do bootstrap e da infraestrutura de banco e executa a suíte.
-- `npm run test:db`: inicia MariaDB temporário sem rede e valida aplicação, concorrência, histórico e rollback da migration.
+- `npm run test:db`: inicia MariaDB temporário sem rede e valida aplicação, concorrência, histórico, rollback e adoção da migration.
+- `npm run db:adopt-password-reset -- --confirmar-adocao=<id>`: reconciliação administrativa exclusiva da migration de recuperação já aplicada.
 - `npm run db:migrate -- <status|up|down>`: operação administrativa explícita, nunca executada pelo bootstrap.
 
 Estado atual:
@@ -530,6 +531,7 @@ Cobertura atual:
 - validação, update otimista e compensação de arquivos em configurações.
 - carregamento ordenado, checksum, histórico e proteções do executor de migrations;
 - aplicação concorrente, idempotência e rollback da migration real em MariaDB efêmero.
+- adoção válida, schema incompleto ou divergente, histórico prévio, concorrência e checksum alterado no reconciliador dedicado.
 
 Limitações dos testes:
 
@@ -641,9 +643,8 @@ Botões e formulários não substituem autorização do backend. Campos CSRF dev
 
 ### Crítica
 
-1. Reconciliar de forma autorizada o histórico da migration já aplicada antes da próxima mudança estrutural.
-2. Definir dados iniciais e compatibilidade das tabelas preliminares sem depender de produção.
-3. Substituir `MemoryStore` em produção.
+1. Definir dados iniciais e compatibilidade das tabelas preliminares sem depender de produção.
+2. Substituir `MemoryStore` em produção.
 
 ### Alta
 
@@ -706,15 +707,16 @@ A extração vertical de autenticação, gestão de usuários e configurações 
 
 O acesso SQL dos três fluxos persistentes e o único serviço de aplicação atualmente justificado já foram extraídos. O próximo ciclo deve continuar incrementalmente, sem criar camadas vazias. Prioridades imediatas compatíveis com o novo plano:
 
-1. validar a fonte normalizada em banco isolado e reconciliar o histórico legado com autorização própria;
-2. planejar migrations compatíveis de empresas, vínculos e configuração por empresa;
-3. substituir o `MemoryStore` e fortalecer validação, rate limiting, erros e logging;
-4. retirar dependências externas de assets para suportar o perfil local offline;
-5. preservar as tabelas preliminares até existir plano de compatibilidade e dados;
-6. ampliar os caminhos HTTP administrativos restantes durante mudanças focadas;
-7. reavaliar novos serviços somente quando regras futuras justificarem a camada.
+1. concluir as decisões comerciais e operacionais pendentes para encerrar formalmente a Fase 0;
+2. iniciar a fundação técnica da Fase 1 que não dependa dessas decisões;
+3. planejar migrations compatíveis de empresas, vínculos e configuração por empresa;
+4. substituir o `MemoryStore` e fortalecer validação, rate limiting, erros e logging;
+5. retirar dependências externas de assets para suportar o perfil local offline;
+6. preservar as tabelas preliminares até existir plano de compatibilidade e dados;
+7. ampliar os caminhos HTTP administrativos restantes durante mudanças focadas;
+8. reavaliar novos serviços somente quando regras futuras justificarem a camada.
 
-A regeneração de sessão, a mudança de logout e a recuperação completa foram concluídas em alterações independentes. A migration foi aplicada ao banco configurado durante a implementação, mas permanece sem aplicação automática em outros ambientes.
+A regeneração de sessão, a mudança de logout e a recuperação completa foram concluídas em alterações independentes. A migration foi aplicada ao banco configurado durante a implementação e seu histórico foi adotado pelo procedimento dedicado. Outros ambientes continuam dependendo da aplicação explícita da migration ou de reconciliação própria quando comprovadamente estiverem no mesmo estado legado.
 
 A substituição do `MemoryStore` em produção continua sendo uma prioridade operacional crítica separada, pois exige configuração e pode exigir infraestrutura e dependência próprias.
 

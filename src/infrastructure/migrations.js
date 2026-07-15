@@ -57,6 +57,84 @@ async function carregarMigrations({
     return migrations;
 }
 
+async function tabelaHistoricoExiste(conexao) {
+    const [linhas] = await conexao.query(
+        `SELECT COUNT(*) AS total
+           FROM information_schema.tables
+          WHERE table_schema = DATABASE()
+            AND table_name = ?`,
+        [NOME_TABELA_HISTORICO]
+    );
+
+    return Number(linhas[0].total) === 1;
+}
+
+async function garantirTabelaHistorico(conexao) {
+    await conexao.query(`
+        CREATE TABLE IF NOT EXISTS schema_migrations (
+            id VARCHAR(191) NOT NULL,
+            checksum CHAR(64) NOT NULL,
+            applied_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+            PRIMARY KEY (id)
+        ) ENGINE=InnoDB
+    `);
+}
+
+async function buscarMigrationsAplicadas(conexao) {
+    if (!await tabelaHistoricoExiste(conexao)) return [];
+
+    const [linhas] = await conexao.query(`
+        SELECT id, checksum, applied_at
+          FROM schema_migrations
+         ORDER BY id
+    `);
+
+    return linhas.map(linha => ({
+        id: linha.id,
+        checksum: linha.checksum,
+        appliedAt: linha.applied_at
+    }));
+}
+
+function validarHistorico(migrations, aplicadas) {
+    const migrationsPorId = new Map(migrations.map(migration => [migration.id, migration]));
+    const idsAplicados = new Set(aplicadas.map(aplicada => aplicada.id));
+    let encontrouPendente = false;
+
+    for (const aplicada of aplicadas) {
+        const migration = migrationsPorId.get(aplicada.id);
+        if (!migration) {
+            throw new Error(`Migration aplicada não existe no repositório: ${aplicada.id}.`);
+        }
+        if (migration.checksum !== aplicada.checksum) {
+            throw new Error(`Checksum divergente para a migration já aplicada: ${aplicada.id}.`);
+        }
+    }
+
+    for (const migration of migrations) {
+        if (!idsAplicados.has(migration.id)) {
+            encontrouPendente = true;
+            continue;
+        }
+        if (encontrouPendente) {
+            throw new Error(`Histórico fora de ordem antes da migration aplicada: ${migration.id}.`);
+        }
+    }
+}
+
+async function executarComLockMigrations(conexao, operacao) {
+    const [linhas] = await conexao.query('SELECT GET_LOCK(?, 10) AS adquirido', [NOME_LOCK]);
+    if (Number(linhas[0].adquirido) !== 1) {
+        throw new Error('Não foi possível adquirir o lock exclusivo de migrations.');
+    }
+
+    try {
+        return await operacao();
+    } finally {
+        await conexao.query('SELECT RELEASE_LOCK(?)', [NOME_LOCK]);
+    }
+}
+
 function criarExecutorMigrations({
     conexao,
     carregar = carregarMigrations,
@@ -66,76 +144,11 @@ function criarExecutorMigrations({
         throw new TypeError('Uma conexão compatível com mysql2 deve ser informada.');
     }
 
-    async function tabelaHistoricoExiste() {
-        const [linhas] = await conexao.query(
-            `SELECT COUNT(*) AS total
-               FROM information_schema.tables
-              WHERE table_schema = DATABASE()
-                AND table_name = ?`,
-            [NOME_TABELA_HISTORICO]
-        );
-
-        return Number(linhas[0].total) === 1;
-    }
-
-    async function garantirTabelaHistorico() {
-        await conexao.query(`
-            CREATE TABLE IF NOT EXISTS schema_migrations (
-                id VARCHAR(191) NOT NULL,
-                checksum CHAR(64) NOT NULL,
-                applied_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-                PRIMARY KEY (id)
-            ) ENGINE=InnoDB
-        `);
-    }
-
-    async function buscarAplicadas() {
-        if (!await tabelaHistoricoExiste()) return [];
-
-        const [linhas] = await conexao.query(`
-            SELECT id, checksum, applied_at
-              FROM schema_migrations
-             ORDER BY id
-        `);
-
-        return linhas.map(linha => ({
-            id: linha.id,
-            checksum: linha.checksum,
-            appliedAt: linha.applied_at
-        }));
-    }
-
-    function validarHistorico(migrations, aplicadas) {
-        const migrationsPorId = new Map(migrations.map(migration => [migration.id, migration]));
-        const idsAplicados = new Set(aplicadas.map(aplicada => aplicada.id));
-        let encontrouPendente = false;
-
-        for (const aplicada of aplicadas) {
-            const migration = migrationsPorId.get(aplicada.id);
-            if (!migration) {
-                throw new Error(`Migration aplicada não existe no repositório: ${aplicada.id}.`);
-            }
-            if (migration.checksum !== aplicada.checksum) {
-                throw new Error(`Checksum divergente para a migration já aplicada: ${aplicada.id}.`);
-            }
-        }
-
-        for (const migration of migrations) {
-            if (!idsAplicados.has(migration.id)) {
-                encontrouPendente = true;
-                continue;
-            }
-            if (encontrouPendente) {
-                throw new Error(`Histórico fora de ordem antes da migration aplicada: ${migration.id}.`);
-            }
-        }
-    }
-
     async function obterEstado() {
-        return executarComLock(async () => {
+        return executarComLockMigrations(conexao, async () => {
             const [migrations, aplicadas] = await Promise.all([
                 carregar({ diretorio }),
-                buscarAplicadas()
+                buscarMigrationsAplicadas(conexao)
             ]);
             validarHistorico(migrations, aplicadas);
             const aplicadasPorId = new Map(aplicadas.map(aplicada => [aplicada.id, aplicada]));
@@ -149,31 +162,11 @@ function criarExecutorMigrations({
         });
     }
 
-    async function adquirirLock() {
-        const [linhas] = await conexao.query('SELECT GET_LOCK(?, 10) AS adquirido', [NOME_LOCK]);
-        if (Number(linhas[0].adquirido) !== 1) {
-            throw new Error('Não foi possível adquirir o lock exclusivo de migrations.');
-        }
-    }
-
-    async function liberarLock() {
-        await conexao.query('SELECT RELEASE_LOCK(?)', [NOME_LOCK]);
-    }
-
-    async function executarComLock(operacao) {
-        await adquirirLock();
-        try {
-            return await operacao();
-        } finally {
-            await liberarLock();
-        }
-    }
-
     async function aplicarPendentes() {
-        return executarComLock(async () => {
+        return executarComLockMigrations(conexao, async () => {
             const migrations = await carregar({ diretorio });
-            await garantirTabelaHistorico();
-            const aplicadas = await buscarAplicadas();
+            await garantirTabelaHistorico(conexao);
+            const aplicadas = await buscarMigrationsAplicadas(conexao);
             validarHistorico(migrations, aplicadas);
             const idsAplicados = new Set(aplicadas.map(aplicada => aplicada.id));
             const executadas = [];
@@ -198,9 +191,9 @@ function criarExecutorMigrations({
             throw new TypeError('A quantidade de rollbacks deve ser um inteiro positivo.');
         }
 
-        return executarComLock(async () => {
+        return executarComLockMigrations(conexao, async () => {
             const migrations = await carregar({ diretorio });
-            const aplicadas = await buscarAplicadas();
+            const aplicadas = await buscarMigrationsAplicadas(conexao);
             validarHistorico(migrations, aplicadas);
             const migrationsPorId = new Map(migrations.map(migration => [migration.id, migration]));
             const alvos = aplicadas.slice(-quantidade).reverse();
@@ -225,8 +218,13 @@ function criarExecutorMigrations({
 }
 
 module.exports = {
+    NOME_LOCK,
     NOME_TABELA_HISTORICO,
+    buscarMigrationsAplicadas,
     calcularChecksum,
     carregarMigrations,
-    criarExecutorMigrations
+    criarExecutorMigrations,
+    executarComLockMigrations,
+    garantirTabelaHistorico,
+    validarHistorico
 };

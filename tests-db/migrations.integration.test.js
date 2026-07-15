@@ -7,8 +7,12 @@ const test = require('node:test');
 const mysql = require('mysql2/promise');
 
 const { criarExecutorMigrations } = require('../src/infrastructure/migrations');
+const {
+    CHECKSUM_ESPERADO,
+    MIGRATION_ID,
+    adotarMigrationRecuperacaoSenha
+} = require('../src/infrastructure/adocao-migration-recuperacao-senha');
 
-const MIGRATION_ID = '20260714_001_adiciona_recuperacao_senha';
 const RAIZ = path.resolve(__dirname, '..');
 
 async function aguardarBanco(socketPath, processo, logPath) {
@@ -103,7 +107,7 @@ async function listarColunas(conexao) {
     return linhas.map(linha => linha.column_name);
 }
 
-test('aplica, registra, serializa e reverte migrations em MariaDB efêmero', { timeout: 30000 }, async t => {
+test('valida migrations e adoção do histórico em MariaDB efêmero', { timeout: 60000 }, async t => {
     const banco = await iniciarBancoIsolado();
     t.after(() => encerrarBancoIsolado(banco));
 
@@ -145,11 +149,15 @@ test('aplica, registra, serializa e reverte migrations em MariaDB efêmero', { t
           FROM information_schema.referential_constraints
          WHERE constraint_schema = DATABASE()
     `);
-    assert.equal(totalTabelas, 8);
+    assert.equal(totalTabelas, 9);
     assert.equal(totalReferencias, 6);
 
     const schemaInicial = await fs.readFile(
         path.join(__dirname, 'fixtures/schema-antes-20260714_001.sql'),
+        'utf8'
+    );
+    const sqlMigration = await fs.readFile(
+        path.join(RAIZ, `migrations/${MIGRATION_ID}.sql`),
         'utf8'
     );
     await conexaoA.query(schemaInicial);
@@ -178,4 +186,146 @@ test('aplica, registra, serializa e reverte migrations em MariaDB efêmero', { t
     assert.deepEqual(await executorA.reverter(), [MIGRATION_ID]);
     assert.deepEqual(await listarColunas(conexaoA), ['id', 'senha']);
     assert.equal((await executorA.obterEstado())[0].aplicada, false);
+
+    async function criarConexaoDeCenario(nome) {
+        const administracao = await mysql.createConnection({ socketPath: banco.socketPath, user: 'root' });
+        await administracao.query(`CREATE DATABASE ${nome}`);
+        await administracao.end();
+        return mysql.createConnection({
+            socketPath: banco.socketPath,
+            user: 'root',
+            database: nome,
+            multipleStatements: false
+        });
+    }
+
+    async function historicoExiste(conexao) {
+        const [[{ total }]] = await conexao.query(`
+            SELECT COUNT(*) AS total
+              FROM information_schema.tables
+             WHERE table_schema = DATABASE()
+               AND table_name = 'schema_migrations'
+        `);
+        return Number(total) === 1;
+    }
+
+    await t.test('adota schema legado válido e é idempotente quando o histórico já existe', async () => {
+        const conexao = await criarConexaoDeCenario('adocao_valida_test');
+        try {
+            await conexao.query(schemaInicial);
+            await conexao.query(sqlMigration);
+
+            const primeira = await adotarMigrationRecuperacaoSenha({
+                conexao,
+                confirmacao: MIGRATION_ID
+            });
+            const segunda = await adotarMigrationRecuperacaoSenha({
+                conexao,
+                confirmacao: MIGRATION_ID
+            });
+
+            assert.deepEqual(primeira, { id: MIGRATION_ID, adotada: true, jaRegistrada: false });
+            assert.deepEqual(segunda, { id: MIGRATION_ID, adotada: false, jaRegistrada: true });
+            const [historico] = await conexao.query(
+                'SELECT id, checksum FROM schema_migrations ORDER BY id'
+            );
+            assert.deepEqual(historico, [{ id: MIGRATION_ID, checksum: CHECKSUM_ESPERADO }]);
+        } finally {
+            await conexao.end();
+        }
+    });
+
+    await t.test('recusa schema incompleto sem criar o histórico', async () => {
+        const conexao = await criarConexaoDeCenario('adocao_incompleta_test');
+        try {
+            await conexao.query(schemaInicial);
+            await conexao.query('ALTER TABLE usuarios ADD COLUMN reset_token_hash CHAR(64) NULL');
+
+            await assert.rejects(
+                adotarMigrationRecuperacaoSenha({ conexao, confirmacao: MIGRATION_ID }),
+                /duas colunas/
+            );
+            assert.equal(await historicoExiste(conexao), false);
+        } finally {
+            await conexao.end();
+        }
+    });
+
+    await t.test('recusa schema divergente sem índice único', async () => {
+        const conexao = await criarConexaoDeCenario('adocao_divergente_test');
+        try {
+            await conexao.query(schemaInicial);
+            await conexao.query(`
+                ALTER TABLE usuarios
+                    ADD COLUMN reset_token_hash CHAR(64) NULL,
+                    ADD COLUMN reset_expires_at DATETIME NULL,
+                    ADD INDEX uq_usuarios_reset_token_hash (reset_token_hash)
+            `);
+
+            await assert.rejects(
+                adotarMigrationRecuperacaoSenha({ conexao, confirmacao: MIGRATION_ID }),
+                /índice único integral/
+            );
+            assert.equal(await historicoExiste(conexao), false);
+        } finally {
+            await conexao.end();
+        }
+    });
+
+    await t.test('serializa adoções concorrentes e registra uma única linha', async () => {
+        const conexaoC = await criarConexaoDeCenario('adocao_concorrente_test');
+        const conexaoD = await mysql.createConnection({
+            socketPath: banco.socketPath,
+            user: 'root',
+            database: 'adocao_concorrente_test',
+            multipleStatements: false
+        });
+        try {
+            await conexaoC.query(schemaInicial);
+            await conexaoC.query(sqlMigration);
+            const resultados = await Promise.all([
+                adotarMigrationRecuperacaoSenha({ conexao: conexaoC, confirmacao: MIGRATION_ID }),
+                adotarMigrationRecuperacaoSenha({ conexao: conexaoD, confirmacao: MIGRATION_ID })
+            ]);
+
+            assert.equal(resultados.filter(resultado => resultado.adotada).length, 1);
+            assert.equal(resultados.filter(resultado => resultado.jaRegistrada).length, 1);
+            const [[{ total }]] = await conexaoC.query(
+                'SELECT COUNT(*) AS total FROM schema_migrations WHERE id = ?',
+                [MIGRATION_ID]
+            );
+            assert.equal(Number(total), 1);
+        } finally {
+            await Promise.all([conexaoC.end(), conexaoD.end()]);
+        }
+    });
+
+    await t.test('recusa arquivo versionado com checksum alterado', async tChecksum => {
+        const conexao = await criarConexaoDeCenario('adocao_checksum_test');
+        const diretorio = await fs.mkdtemp(path.join(os.tmpdir(), 'sdb-adocao-checksum-'));
+        tChecksum.after(() => fs.rm(diretorio, { recursive: true, force: true }));
+        try {
+            await conexao.query(schemaInicial);
+            await conexao.query(sqlMigration);
+            await Promise.all([
+                fs.writeFile(path.join(diretorio, `${MIGRATION_ID}.sql`), `${sqlMigration}\n-- alterada\n`),
+                fs.copyFile(
+                    path.join(RAIZ, `migrations/${MIGRATION_ID}.rollback.sql`),
+                    path.join(diretorio, `${MIGRATION_ID}.rollback.sql`)
+                )
+            ]);
+
+            await assert.rejects(
+                adotarMigrationRecuperacaoSenha({
+                    conexao,
+                    confirmacao: MIGRATION_ID,
+                    diretorio
+                }),
+                /Checksum divergente/
+            );
+            assert.equal(await historicoExiste(conexao), false);
+        } finally {
+            await conexao.end();
+        }
+    });
 });

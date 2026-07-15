@@ -1,8 +1,9 @@
 {
   "scripts": {
     "start": "node src/server.js",
-    "check": "node --check src/server.js && node --check src/bootstrap.js && node --check src/infrastructure/database.js && node --check src/infrastructure/migrations.js && node --check scripts/migrate.js && node --check scripts/inspect-schema.js && node --test tests",
+    "check": "node --check src/server.js && node --check src/bootstrap.js && node --check src/infrastructure/database.js && node --check src/infrastructure/migrations.js && node --check src/infrastructure/adocao-migration-recuperacao-senha.js && node --check scripts/migrate.js && node --check scripts/adopt-password-reset-migration.js && node --check scripts/inspect-schema.js && node --test tests",
     "db:inspect": "node scripts/inspect-schema.js",
+    "db:adopt-password-reset": "node scripts/adopt-password-reset-migration.js",
     "db:migrate": "node scripts/migrate.js",
     "test": "node --test tests",
     "test:db": "node --test tests-db"

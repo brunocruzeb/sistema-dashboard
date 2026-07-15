@@ -653,7 +653,7 @@ Cada fase termina com testes, revisão do diff, documentação e demonstração 
 
 Saída: decisões bloqueantes aprovadas e plano de migration revisável.
 
-Estado técnico em 15 de julho de 2026: o executor explícito, a tabela de histórico, o checksum, o lock concorrente, o rollback controlado e o teste em MariaDB efêmero foram implementados. O schema do ambiente configurado foi inspecionado somente por metadados e registrado em fonte normalizada sem dados. A fase somente poderá ser encerrada formalmente depois da reconciliação autorizada do histórico legado e da confirmação das decisões comerciais e operacionais ainda pendentes.
+Estado técnico em 15 de julho de 2026: o executor explícito, a tabela de histórico, o checksum, o lock concorrente, o rollback controlado e os testes em MariaDB efêmero foram implementados. O schema do ambiente configurado foi inspecionado somente por metadados e registrado em fonte normalizada sem dados. O reconciliador dedicado validou exatamente o schema e o checksum sob o mesmo lock, adotou o histórico sob autorização separada e o `status` final confirmou a migration como aplicada. A reconciliação técnica está concluída; a fase somente poderá ser encerrada formalmente depois da confirmação das decisões comerciais e operacionais ainda pendentes.
 
 ### Fase 1 — Fundação técnica
 

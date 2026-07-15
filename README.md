@@ -119,7 +119,7 @@ Importar `src/app.js` não inicia servidor nem carrega a infraestrutura de banco
 
 ## Instalação
 
-Para liberar acesso ao painel, convidar outro desenvolvedor, preparar o Visual Studio Code no Windows e seguir o fluxo atual pela `main`, consulte [Acesso ao sistema e ambiente de desenvolvimento](docs/ACESSO-E-DESENVOLVIMENTO.md).
+Para liberar acesso ao painel, convidar outro desenvolvedor, preparar o Visual Studio Code no Windows e contribuir por branch e pull request sem acessar a VPS, consulte [Acesso ao sistema e ambiente de desenvolvimento](docs/ACESSO-E-DESENVOLVIMENTO.md).
 
 ```bash
 git clone https://github.com/brunocruzeb/sistema-dashboard.git
@@ -167,7 +167,7 @@ O runtime usa consultas parametrizadas nas tabelas `usuarios`, `cargos` e `confi
 
 Os antigos arquivos da raiz responsáveis pela entrada, pelo banco e pela criação de schema/administrador foram removidos. O projeto não possui seed ou criação automática de administrador. As migrations ficam em `migrations/`, possuem rollback correspondente e são controladas pelo executor explícito e pela tabela `schema_migrations`. Elas nunca são executadas pelo bootstrap.
 
-Consulte [Migrations do banco de dados](docs/MIGRATIONS.md) para convenção, comandos, teste isolado e procedimentos de aplicação, backup e rollback. O inventário somente de metadados está em [Schema atual confirmado](docs/SCHEMA-ATUAL.md).
+Consulte [Migrations do banco de dados](docs/MIGRATIONS.md) para convenção, comandos, teste isolado, adoção controlada do histórico legado e procedimentos de aplicação, backup e rollback. O inventário somente de metadados está em [Schema atual confirmado](docs/SCHEMA-ATUAL.md).
 
 Antes de executar qualquer DDL ou migration:
 
@@ -244,8 +244,8 @@ npm run test:db
 
 Estado da suíte em 15 de julho de 2026:
 
-- 132 testes aprovados na suíte padrão;
-- 1 teste de integração aprovado em MariaDB efêmero;
+- 135 testes aprovados na suíte padrão;
+- 6 testes aprovados na integração com MariaDB efêmero;
 - caracterização das 18 rotas;
 - renderização e contratos essenciais das views;
 - autenticação e autorização dos middlewares;
@@ -269,7 +269,7 @@ Ainda falta ampliar os testes HTTP aos caminhos administrativos restantes. O tes
 ## Segurança e limitações conhecidas
 
 - A estrutura de `usuarios` foi confirmada e a migration de recuperação foi aplicada e verificada no banco configurado durante esta implementação, em 14 de julho de 2026. Outros ambientes ainda precisam aplicá-la explicitamente.
-- O executor de migrations é deliberadamente administrativo e manual; existe uma fonte normalizada sem dados, mas o provisionamento ainda depende da estratégia de registros fixos.
+- O executor de migrations é deliberadamente administrativo e manual. O reconciliador exclusivo adotou no banco configurado o histórico da migration de recuperação já aplicada, e o `status` final confirmou o registro. A fonte normalizada não possui dados e o provisionamento ainda depende da estratégia de registros fixos.
 - A sessão ainda usa o `MemoryStore` padrão.
 - O login regenera o identificador da sessão após validar credenciais, cargo e status, sem preservar dados da sessão anterior.
 - O logout usa POST com token CSRF e destrói a sessão antes de redirecionar ao login.
@@ -308,11 +308,12 @@ Já concluído:
 23. testes HTTP isolados de aprovação administrativa e configurações com formulário e multipart;
 24. recuperação completa de senha com token seguro, expiração, consumo único e migration reversível.
 25. executor explícito de migrations com checksum, histórico, lock, rollback controlado e teste em MariaDB efêmero.
+26. reconciliador dedicado e idempotente da migration de recuperação já aplicada, com validação exata do schema e checksum sob lock.
 
 Próximas etapas recomendadas:
 
-1. reconciliar o histórico da migration já aplicada e validar a fonte do schema em ambiente isolado;
-2. preparar os perfis local e online sem duplicar a base de código;
+1. concluir as decisões comerciais e operacionais pendentes da Fase 0;
+2. iniciar a fundação técnica da Fase 1 e preparar os perfis local e online sem duplicar a base de código;
 3. substituir o armazenamento de sessão em memória e fortalecer a segurança dos fluxos públicos;
 4. iniciar empresa, vínculos e isolamento multiempresa antes dos módulos operacionais.
 

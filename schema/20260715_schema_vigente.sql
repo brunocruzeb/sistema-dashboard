@@ -51,6 +51,13 @@ CREATE TABLE password_resets (
     expira_em DATETIME NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+CREATE TABLE schema_migrations (
+    id VARCHAR(191) NOT NULL,
+    checksum CHAR(64) NOT NULL,
+    applied_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (id)
+) ENGINE=InnoDB;
+
 CREATE TABLE usuarios (
     id INT(11) NOT NULL AUTO_INCREMENT,
     cargo_id INT(11) NOT NULL,

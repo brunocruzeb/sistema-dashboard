@@ -21,7 +21,7 @@ O cargo de administrador deve ser concedido somente a quem realmente precisa adm
 - [Node.js 20](https://nodejs.org/);
 - [Visual Studio Code](https://code.visualstudio.com/).
 
-O repositório é público, portanto qualquer pessoa pode visualizar e clonar o projeto. Para fazer `push` diretamente na `main`, o proprietário deve adicionar a conta GitHub do desenvolvedor em **Settings > Collaborators > Add people**. O desenvolvedor deve aceitar o convite.
+O repositório é público, portanto qualquer pessoa pode visualizar e clonar o projeto sem senha. Para contribuir, o proprietário deve adicionar a conta GitHub do desenvolvedor em **Settings > Collaborators > Add people**. O desenvolvedor deve aceitar o convite e trabalhar com a própria conta, em uma branch separada; não é necessário acessar a VPS nem compartilhar credenciais.
 
 ### Clonar e abrir
 
@@ -45,10 +45,20 @@ git config --global user.email "seu-email-do-github@exemplo.com"
 
 ### Antes de alterar o projeto
 
+Leia primeiro:
+
+- `AGENTS.md` e `PROJECT_ANALYSIS.md` para entender o runtime e as regras de trabalho;
+- `docs/PLANO-DO-PROJETO.md` para entender produto, regras, arquitetura e fases.
+
+Os documentos de planejamento não significam que a funcionalidade já existe. Confirme o código e os testes antes de alterar contratos.
+
 ```bash
 git checkout main
 git pull --ff-only origin main
+git switch -c nome-curto-da-alteracao
 ```
+
+Use uma branch diferente para cada mudança. Não desenvolva nem faça `push` diretamente na `main`.
 
 ### Depois de fazer as alterações
 
@@ -57,11 +67,14 @@ npm run check
 git status
 git add caminho/do/arquivo-alterado
 git commit -m "Descreva resumidamente a alteração"
-git pull --rebase origin main
-git push origin main
+git fetch origin
+git rebase origin/main
+git push -u origin nome-curto-da-alteracao
 ```
 
-No primeiro `push`, o GitHub pode abrir o navegador para autenticação. O desenvolvedor não precisa de chave SSH nem de acesso à VPS.
+Depois do `push`, abra uma pull request da branch para a `main`, descreva a mudança e as validações executadas e aguarde a revisão dos arquivos e checks disponíveis. Somente uma PR atualizada, aprovada e com as validações concluídas deve ser integrada na `main`. Se o rebase indicar conflito, interrompa o envio e peça ajuda antes de continuar.
+
+No primeiro `push`, o GitHub pode abrir o navegador para autenticação. O desenvolvedor usa a própria conta GitHub e não precisa de chave SSH nem de acesso à VPS. A deploy key cadastrada no repositório pertence exclusivamente ao fluxo de leitura **VPS → GitHub**; sua chave privada permanece somente na VPS e nunca deve ser enviada a outro desenvolvedor.
 
 Não compartilhe conta do GitHub, senha, token, chave SSH, usuário `root` ou o arquivo `.env`. Cada pessoa deve usar sua própria conta e suas próprias credenciais.
 
@@ -88,6 +101,8 @@ Copie o resultado para `SESSION_SECRET` no `.env`. Não envie esse valor pelo Gi
 ### Banco necessário
 
 A aplicação verifica o MariaDB/MySQL antes de abrir a porta. O repositório ainda não possui migrations capazes de criar todo o banco do zero. Portanto, o responsável pelo projeto precisa fornecer ao desenvolvedor um banco separado de desenvolvimento com schema compatível.
+
+As migrations incrementais possuem executor e teste isolado próprios. Consulte `docs/MIGRATIONS.md`; nunca aponte esses comandos para produção ou banco compartilhado sem autorização, backup e revisão do schema.
 
 Não use nem compartilhe as credenciais do banco de produção. Se ainda não existir banco de desenvolvimento, o desenvolvedor poderá editar o código e executar os testes isolados, mas não conseguirá iniciar e navegar por todo o sistema localmente.
 
@@ -122,14 +137,17 @@ pm2 save
 
 O desenvolvedor não precisa receber acesso `root` à VPS para realizar o fluxo normal de código. Se algum dia o acesso direto for realmente necessário, crie um usuário individual com permissões mínimas e use o plugin **Remote - SSH** do Visual Studio Code; nunca compartilhe o usuário `root`.
 
+A VPS usa uma deploy key somente leitura para buscar o repositório por SSH. Essa chave não concede acesso à VPS, não substitui a conta GitHub de colaboradores e não deve ser reutilizada nos computadores da equipe.
+
 ## 5. Checklist antes de enviar alterações
 
-- Atualizou a `main` antes de começar.
+- Atualizou a `main` antes de começar e criou uma branch própria.
 - Alterou somente os arquivos necessários.
 - Não adicionou `.env`, senhas, tokens, dumps ou dados reais.
 - Executou `npm run check` com sucesso.
 - Revisou `git status` e o diff.
 - Escreveu uma mensagem de commit clara.
+- Abriu uma PR para a `main` com resumo e validações.
 - Confirmou com o outro desenvolvedor que não há mudanças concorrentes no mesmo arquivo.
 
-Como duas pessoas podem modificar a `main`, combinem quem está trabalhando em cada parte. Nunca use `push --force` para resolver conflitos. Se o `pull` indicar conflito, interrompa o envio e peça ajuda antes de continuar.
+Como duas pessoas podem trabalhar no mesmo código, combinem quem está alterando cada parte e usem as PRs para revisar a integração. Nunca use `push --force` para resolver conflitos.

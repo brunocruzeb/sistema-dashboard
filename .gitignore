@@ -39,6 +39,10 @@ public/uploads/
 backups/
 !migrations/
 !migrations/*.sql
+!schema/
+!schema/*.sql
+!tests-db/fixtures/
+!tests-db/fixtures/*.sql
 
 # Arquivos de sistema e editores
 .DS_Store

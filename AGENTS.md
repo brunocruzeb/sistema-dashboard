@@ -7,6 +7,8 @@ Trate o escopo implementado como a fonte de verdade. Não presuma que o sistema 
 # Como trabalhar neste projeto
 
 - Leia `PROJECT_ANALYSIS.md` antes de iniciar uma tarefa.
+- Para trabalho de produto ou novos módulos, leia também `docs/PLANO-DO-PROJETO.md`.
+- Diferencie comportamento implementado, decisão adotada, hipótese e pendência. Documentação de futuro não significa que o recurso já existe.
 - Compreenda o fluxo completo afetado, incluindo rota, middleware, consulta, sessão e view, antes de modificar código.
 - Verifique o estado do Git antes e depois do trabalho e preserve alterações existentes do usuário.
 - Faça alterações pequenas, focadas e estritamente relacionadas à solicitação.
@@ -30,6 +32,7 @@ Trate o escopo implementado como a fonte de verdade. Não presuma que o sistema 
 - `views/partials/sidebar.ejs` e `views/partials/tabs.ejs`: contêm navegação e visibilidade baseada em cargos. Alterações visuais não substituem autorização no backend.
 - `views/gestao-usuarios.ejs` e `views/gestao-ativos.ejs`: iniciam operações administrativas sobre usuários e cargos; preserve validação e controle de acesso.
 - `PROJECT_ANALYSIS.md`: é a memória técnica do projeto. Atualize-o somente quando a tarefa solicitar ou quando houver autorização explícita para registrar uma mudança estrutural relevante.
+- `docs/PLANO-DO-PROJETO.md`: registra visão de negócio, MVP, regras, decisões, arquitetura e fases; deve ser consultado antes de implementar novos módulos e atualizado quando uma decisão mudar.
 
 # Banco de dados
 
@@ -98,9 +101,11 @@ Trate o escopo implementado como a fonte de verdade. Não presuma que o sistema 
 Antes e durante qualquer alteração:
 
 1. Entenda a solicitação, o resultado esperado, as restrições e o que está fora do escopo.
-2. Localize os arquivos, rotas, views, consultas, regras e integrações envolvidos.
-3. Explique de forma breve o plano e os riscos relevantes antes de editar.
-4. Implemente a menor mudança completa capaz de atender à tarefa.
-5. Valide sintaxe, comportamento, segurança e compatibilidade em proporção ao risco, sem acionar banco ou serviços externos sem autorização.
-6. Revise o diff e confirme que somente arquivos necessários foram alterados.
-7. Resuma o resultado, liste os arquivos modificados, informe as validações executadas e destaque o que não pôde ser confirmado.
+2. Consulte o registro de decisões e não implemente uma regra marcada como pendente sem validação.
+3. Localize os arquivos, rotas, views, consultas, regras e integrações envolvidos.
+4. Explique de forma breve o plano e os riscos relevantes antes de editar.
+5. Implemente a menor mudança completa capaz de atender à tarefa.
+6. Valide sintaxe, comportamento, segurança e compatibilidade em proporção ao risco, sem acionar banco ou serviços externos sem autorização.
+7. Revise o diff e confirme que somente arquivos necessários foram alterados.
+8. Atualize os documentos afetados sem apresentar planejamento como funcionalidade entregue.
+9. Resuma o resultado, liste os arquivos modificados, informe as validações executadas e destaque o que não pôde ser confirmado.

@@ -6,6 +6,16 @@ O sistema oferece autenticação, solicitação e aprovação de acesso, gerenci
 
 > **Estado do projeto:** aplicação em desenvolvimento e em evolução incremental. Os principais fluxos estão separados em módulos testáveis e o runtime possui 18 rotas.
 
+## Documentação do produto e do desenvolvimento
+
+Use os documentos de acordo com a necessidade:
+
+- [Plano do projeto](docs/PLANO-DO-PROJETO.md): visão do produto, MVP, decisões, regras, arquitetura, segurança, testes e fases de desenvolvimento;
+- [Análise técnica atual](PROJECT_ANALYSIS.md): fonte de verdade sobre o runtime já implementado;
+- [Acesso e ambiente de desenvolvimento](docs/ACESSO-E-DESENVOLVIMENTO.md): preparação do computador, Git e execução local.
+
+Os documentos de produto descrevem o destino planejado. Eles não significam que clientes, equipamentos, chamados, OS, agenda, licença ou multiempresa já estejam implementados.
+
 ## Funcionalidades atuais
 
 - Login com regeneração segura da sessão e logout por POST protegido com CSRF.
@@ -93,6 +103,7 @@ Importar `src/app.js` não inicia servidor nem carrega a infraestrutura de banco
 │   ├── modules/                     # Rotas e controllers testados por funcionalidade
 │   └── services/
 ├── views/                            # Templates EJS
+├── docs/                             # Produto, arquitetura, decisões e desenvolvimento
 ├── .env.example                     # Nomes das variáveis de ambiente
 ├── AGENTS.md                        # Regras de trabalho no projeto
 └── PROJECT_ANALYSIS.md              # Memória técnica detalhada
@@ -131,6 +142,7 @@ DB_PORT=3306
 DB_USER=
 DB_PASSWORD=
 DB_NAME=
+MIGRATIONS_ALLOW_DOWN=
 SESSION_SECRET=
 SMTP_USER=
 SMTP_PASS=
@@ -153,7 +165,9 @@ O runtime usa consultas parametrizadas nas tabelas `usuarios`, `cargos` e `confi
 
 `src/infrastructure/database.js` possui exports explícitos para o cliente, verificação e encerramento. `src/bootstrap.js` verifica a conexão antes de abrir a porta e encerra servidor e pool em `SIGINT` ou `SIGTERM`.
 
-Os antigos arquivos da raiz responsáveis pela entrada, pelo banco e pela criação de schema/administrador foram removidos. O projeto não possui seed ou criação automática de administrador. A migration incremental de recuperação de senha fica em `migrations/` com rollback correspondente e não é executada pelo bootstrap.
+Os antigos arquivos da raiz responsáveis pela entrada, pelo banco e pela criação de schema/administrador foram removidos. O projeto não possui seed ou criação automática de administrador. As migrations ficam em `migrations/`, possuem rollback correspondente e são controladas pelo executor explícito e pela tabela `schema_migrations`. Elas nunca são executadas pelo bootstrap.
+
+Consulte [Migrations do banco de dados](docs/MIGRATIONS.md) para convenção, comandos, teste isolado e procedimentos de aplicação, backup e rollback. O inventário somente de metadados está em [Schema atual confirmado](docs/SCHEMA-ATUAL.md).
 
 Antes de executar qualquer DDL ou migration:
 
@@ -222,9 +236,16 @@ Executar validação de sintaxe e testes:
 npm run check
 ```
 
-Estado da suíte em 14 de julho de 2026:
+Validar as migrations em uma instância MariaDB temporária, sem rede e sem usar o banco configurado:
 
-- 121 testes aprovados;
+```bash
+npm run test:db
+```
+
+Estado da suíte em 15 de julho de 2026:
+
+- 132 testes aprovados na suíte padrão;
+- 1 teste de integração aprovado em MariaDB efêmero;
 - caracterização das 18 rotas;
 - renderização e contratos essenciais das views;
 - autenticação e autorização dos middlewares;
@@ -243,19 +264,19 @@ Estado da suíte em 14 de julho de 2026:
 - aprovação administrativa e atualizações de configurações, inclusive multipart e conflito otimista, pelo fluxo HTTP real;
 - validação, consumo único e troca de senha pelo fluxo HTTP real com banco falso.
 
-Ainda falta ampliar os testes HTTP aos caminhos administrativos restantes, além de integração com banco isolado e validação de migrations.
+Ainda falta ampliar os testes HTTP aos caminhos administrativos restantes. O teste com banco exige que `mariadbd` e `mariadb-install-db` estejam instalados no ambiente de desenvolvimento ou CI.
 
 ## Segurança e limitações conhecidas
 
 - A estrutura de `usuarios` foi confirmada e a migration de recuperação foi aplicada e verificada no banco configurado durante esta implementação, em 14 de julho de 2026. Outros ambientes ainda precisam aplicá-la explicitamente.
-- O projeto ainda não possui executor ou histórico automatizado de migrations.
+- O executor de migrations é deliberadamente administrativo e manual; existe uma fonte normalizada sem dados, mas o provisionamento ainda depende da estratégia de registros fixos.
 - A sessão ainda usa o `MemoryStore` padrão.
 - O login regenera o identificador da sessão após validar credenciais, cargo e status, sem preservar dados da sessão anterior.
 - O logout usa POST com token CSRF e destrói a sessão antes de redirecionar ao login.
 - Operações públicas de login, cadastro e recuperação não possuem CSRF ou rate limiting.
 - O redirecionamento de alteração de cargo ainda aceita o header `Referer`.
 - Listagens não possuem paginação.
-- O diretório do CSS existente não corresponde ao diretório estático configurado.
+- O CSS próprio é servido localmente, mas as views ainda dependem de Tailwind, Font Awesome e placeholder por URLs externas.
 - O estado atual possui um baseline inicial auditado para revisão e rollback.
 
 ## Refatoração incremental
@@ -286,12 +307,16 @@ Já concluído:
 22. extração das regras transacionais de alteração de cargo para `src/modules/gestao-usuarios/service.js`, sem dependência de HTTP;
 23. testes HTTP isolados de aprovação administrativa e configurações com formulário e multipart;
 24. recuperação completa de senha com token seguro, expiração, consumo único e migration reversível.
+25. executor explícito de migrations com checksum, histórico, lock, rollback controlado e teste em MariaDB efêmero.
 
 Próximas etapas recomendadas:
 
-1. adicionar integração com banco isolado e controle de histórico para validar migrations automaticamente;
-2. ampliar os caminhos HTTP administrativos restantes;
-3. reavaliar novos serviços somente quando regras futuras justificarem a camada.
+1. reconciliar o histórico da migration já aplicada e validar a fonte do schema em ambiente isolado;
+2. preparar os perfis local e online sem duplicar a base de código;
+3. substituir o armazenamento de sessão em memória e fortalecer a segurança dos fluxos públicos;
+4. iniciar empresa, vínculos e isolamento multiempresa antes dos módulos operacionais.
+
+O roteiro completo e os critérios de saída de cada fase estão no [Plano do projeto](docs/PLANO-DO-PROJETO.md).
 
 A substituição do `MemoryStore` em produção permanece uma tarefa operacional crítica separada, pois depende da configuração e possivelmente de infraestrutura e dependência próprias.
 
@@ -301,6 +326,7 @@ A documentação não é atualizada automaticamente quando o código muda. Cada 
 
 - `README.md`, para uso, instalação e estado visível do projeto;
 - `PROJECT_ANALYSIS.md`, para arquitetura, riscos e decisões técnicas;
+- `docs/PLANO-DO-PROJETO.md`, quando mudar produto, escopo, regras, decisões, arquitetura ou fases;
 - `.env.example`, quando houver nova configuração;
 - testes de caracterização, quando um contrato mudar intencionalmente.
 
@@ -310,7 +336,7 @@ Uma automação futura pode verificar links, comandos ou divergências estrutura
 
 Antes de modificar o projeto:
 
-1. leia `PROJECT_ANALYSIS.md` e `AGENTS.md`;
+1. leia `AGENTS.md`, `PROJECT_ANALYSIS.md` e os documentos de produto relacionados à tarefa;
 2. confira o estado do Git;
 3. trabalhe em uma alteração pequena;
 4. preserve consultas parametrizadas e autorização no backend;

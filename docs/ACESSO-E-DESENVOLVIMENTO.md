@@ -45,6 +45,13 @@ git config --global user.email "seu-email-do-github@exemplo.com"
 
 ### Antes de alterar o projeto
 
+Leia primeiro:
+
+- `AGENTS.md` e `PROJECT_ANALYSIS.md` para entender o runtime e as regras de trabalho;
+- `docs/PLANO-DO-PROJETO.md` para entender produto, regras, arquitetura e fases.
+
+Os documentos de planejamento não significam que a funcionalidade já existe. Confirme o código e os testes antes de alterar contratos.
+
 ```bash
 git checkout main
 git pull --ff-only origin main
@@ -88,6 +95,8 @@ Copie o resultado para `SESSION_SECRET` no `.env`. Não envie esse valor pelo Gi
 ### Banco necessário
 
 A aplicação verifica o MariaDB/MySQL antes de abrir a porta. O repositório ainda não possui migrations capazes de criar todo o banco do zero. Portanto, o responsável pelo projeto precisa fornecer ao desenvolvedor um banco separado de desenvolvimento com schema compatível.
+
+As migrations incrementais possuem executor e teste isolado próprios. Consulte `docs/MIGRATIONS.md`; nunca aponte esses comandos para produção ou banco compartilhado sem autorização, backup e revisão do schema.
 
 Não use nem compartilhe as credenciais do banco de produção. Se ainda não existir banco de desenvolvimento, o desenvolvedor poderá editar o código e executar os testes isolados, mas não conseguirá iniciar e navegar por todo o sistema localmente.
 

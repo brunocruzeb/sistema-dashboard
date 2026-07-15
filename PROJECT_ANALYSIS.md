@@ -4,7 +4,7 @@
 
 Este documento registra o estado técnico do projeto em 14 de julho de 2026, após a modularização incremental dos principais fluxos. Ele deve ser atualizado quando uma mudança alterar arquitetura, contratos, riscos, configuração ou operação.
 
-A análise foi produzida pela leitura do repositório, por testes locais isolados e pela consulta somente leitura dos metadados da tabela `usuarios`. Nenhum registro foi lido ou alterado, o servidor de produção não foi iniciado, nenhum e-mail real foi enviado e o bootstrap legado de schema e administrador não foi executado. Informações ainda dependentes do ambiente real são apresentadas como incertezas.
+A análise foi produzida pela leitura do repositório, por testes locais isolados e por consultas autorizadas e somente leitura dos metadados do schema. Nenhum registro foi lido ou alterado, o servidor de produção não foi iniciado, nenhum e-mail real foi enviado e o bootstrap legado de schema e administrador não foi executado. Informações ainda dependentes de dados ou de outros ambientes são apresentadas como incertezas.
 
 ## Resumo executivo
 
@@ -36,9 +36,17 @@ O projeto continua sendo um monólito, agora organizado por fluxos verticais:
 - middlewares de segurança e contexto foram extraídos;
 - e-mail e fluxo de logos foram isolados;
 - a aplicação aceita dependências falsas em testes;
-- existem 121 testes automatizados aprovados.
+- existem 132 testes automatizados aprovados na suíte padrão e um teste de integração aprovado em MariaDB efêmero.
 
 O estado atual integra o primeiro baseline auditado do branch `main`, permitindo revisão e rollback das próximas mudanças incrementais.
+
+## Direção de produto registrada em 15 de julho de 2026
+
+Foi aprovado `docs/PLANO-DO-PROJETO.md` como documento único para visão de produto, MVP, decisões, regras, arquitetura e fases, sem alteração do runtime.
+
+A direção planejada preserva a base Node.js/Express/EJS e propõe uma única base de código e MariaDB para a edição local e a online. O ambiente configurado foi confirmado em MariaDB 10.11.14 e teve seu schema registrado sem dados; outros ambientes ainda precisam ser verificados antes de migrations. A separação multiempresa, licença, clientes, equipamentos, chamados, OS e agenda permanecem não implementados no runtime.
+
+O planejamento não autoriza por si só migrations, acesso a banco compartilhado, alterações massivas ou implementação de regra ainda marcada como pendente. O escopo implementado nesta análise continua sendo a fonte de verdade sobre o comportamento atual.
 
 ## Estado da refatoração
 
@@ -277,7 +285,7 @@ A avaliação não identificou benefício atual em criar serviços para autentic
 - `gestao-ativos.ejs`: alteração de cargo.
 - partials: sidebar, tabs, tabs de gestão e header.
 
-`views/public/css/style.css` está vazio e fora do diretório `<raiz>/public` servido pelo Express. Assim, `/css/style.css` continua sem o asset esperado.
+`public/css/style.css` existe e é servido em `/css/style.css`. As views ainda carregam Tailwind, Font Awesome e placeholder por URLs externas, portanto o frontend ainda não é totalmente independente de internet.
 
 ## Dependências
 
@@ -421,7 +429,9 @@ O bootstrap legado que misturava DDL, seeds e criação de administrador foi rem
 
 A tabela `usuarios` foi inspecionada em modo somente leitura em 14 de julho de 2026. Ela não possuía colunas de recuperação, embora a consulta legada referenciasse `reset_token` e `reset_expires`. Após backup, a migration `20260714_001_adiciona_recuperacao_senha.sql` foi aplicada ao banco configurado durante a implementação e foram verificados `reset_token_hash`, `reset_expires_at` e o índice único do hash. Outros ambientes ainda precisam executar a migration explicitamente. Existe rollback correspondente, que não foi executado.
 
-O projeto não possui seeds, criação automática de administrador nem executor de migrations. DDL continua dependendo de backup, revisão do ambiente e autorização explícita.
+O projeto não possui seeds nem criação automática de administrador. O executor administrativo em `scripts/migrate.js` aplica ou reverte pares versionados, registra checksum e data em `schema_migrations`, recusa histórico divergente e usa lock exclusivo. Ele não é chamado pelo bootstrap. A definição normalizada e sem dados do ambiente inspecionado está em `schema/20260715_schema_vigente.sql`; o provisionamento funcional ainda depende dos registros fixos e de uma estratégia aprovada para dados iniciais. DDL continua dependendo de backup, revisão do ambiente e autorização explícita.
+
+Em 15 de julho de 2026, a inspeção completa de metadados confirmou oito tabelas: `cargos`, `usuarios`, `configuracoes`, `clientes`, `ordens_servico`, `os_anexos`, `os_servicos` e `password_resets`. As cinco últimas estruturas não são consumidas pelo runtime atual e não representam módulos implementados. O inventário e as divergências em relação ao plano estão em `docs/SCHEMA-ATUAL.md`.
 
 ## Sessões e segurança
 
@@ -481,11 +491,13 @@ Scripts disponíveis:
 
 - `npm test`: executa `node --test tests`.
 - `npm run check`: valida a sintaxe da entrada, do bootstrap e da infraestrutura de banco e executa a suíte.
+- `npm run test:db`: inicia MariaDB temporário sem rede e valida aplicação, concorrência, histórico e rollback da migration.
+- `npm run db:migrate -- <status|up|down>`: operação administrativa explícita, nunca executada pelo bootstrap.
 
 Estado atual:
 
-- 121 testes aprovados;
-- nenhum teste exige banco real;
+- a suíte padrão não exige banco real;
+- a integração separada usa somente MariaDB efêmero por socket local;
 - nenhum teste envia e-mail;
 - testes de logos usam memória ou diretório temporário;
 - a fábrica Express é criada sem conexão ou porta aberta;
@@ -516,14 +528,16 @@ Cobertura atual:
 - contrato e testes do serviço de gestão de usuários independente de HTTP;
 - transação, rollback, proteção administrativa e e-mail posterior ao commit;
 - validação, update otimista e compensação de arquivos em configurações.
+- carregamento ordenado, checksum, histórico e proteções do executor de migrations;
+- aplicação concorrente, idempotência e rollback da migration real em MariaDB efêmero.
 
 Limitações dos testes:
 
 - a cobertura HTTP inclui autenticação, sessão, logout, autorização, aprovação administrativa e caminhos centrais de configurações;
 - recusa, listagens e outros erros administrativos ainda são exercitados principalmente em testes isolados;
 - os testes HTTP usam banco falso e `MemoryStore`, não banco ou session store isolados de produção;
-- não usam banco isolado;
-- não verificam migrations;
+- o fixture de banco representa somente o mínimo anterior à primeira migration, não o schema inicial completo;
+- a integração depende dos binários locais `mariadbd` e `mariadb-install-db`;
 - não medem concorrência, carga ou comportamento de produção.
 
 ## Acoplamentos e organização restantes
@@ -534,7 +548,7 @@ Limitações dos testes:
 - Configurações são consultadas em toda requisição que alcança o middleware.
 - Cargo e status são consultados em toda requisição autenticada.
 - Regras de visibilidade permanecem parcialmente duplicadas nas views.
-- Existe uma primeira migration SQL versionada, mas ainda não há executor, tabela de histórico ou provisionamento inicial.
+- Existe executor e uma fonte normalizada do schema, mas ainda falta adotar no histórico a migration já aplicada e definir os dados iniciais indispensáveis.
 
 ## Duplicação e problemas visuais
 
@@ -627,8 +641,8 @@ Botões e formulários não substituem autorização do backend. Campos CSRF dev
 
 ### Crítica
 
-1. Adicionar integração com banco isolado para validar migrations e concorrência.
-2. Introduzir controle explícito de histórico de migrations antes da próxima mudança estrutural.
+1. Reconciliar de forma autorizada o histórico da migration já aplicada antes da próxima mudança estrutural.
+2. Definir dados iniciais e compatibilidade das tabelas preliminares sem depender de produção.
 3. Substituir `MemoryStore` em produção.
 
 ### Alta
@@ -636,16 +650,16 @@ Botões e formulários não substituem autorização do backend. Campos CSRF dev
 1. Adicionar validação estruturada e rate limiting.
 2. Restringir redirects a destinos internos.
 3. Criar tratamento de erros e logging consistentes.
+4. Retirar dependências externas de assets antes do perfil local offline.
 
 ### Média
 
 1. Cachear configurações com estratégia clara de invalidação.
 2. Paginar listagens.
 3. Retirar e-mail do caminho crítico somente com infraestrutura adequada.
-4. Corrigir diretório de assets.
-5. Consolidar partials e layouts EJS.
-6. Resolver links e views órfãs com decisão de produto.
-7. Centralizar IDs e limites configuráveis.
+4. Consolidar partials e layouts EJS.
+5. Resolver links e views órfãs com decisão de produto.
+6. Centralizar IDs e limites configuráveis.
 
 ### Baixa
 
@@ -656,7 +670,9 @@ Botões e formulários não substituem autorização do backend. Campos CSRF dev
 
 ## Próxima evolução recomendada
 
-Manter o monólito modular atual, sem criar camadas vazias nem reescrever a aplicação. A extração vertical de autenticação, gestão de usuários e configurações foi concluída:
+Manter o monólito modular atual, sem criar camadas vazias nem reescrever a aplicação. O roteiro detalhado passa a ser `docs/PLANO-DO-PROJETO.md`, começando pela Fase 0 de confirmação do ambiente e schema e pela Fase 1 de fundação técnica.
+
+A extração vertical de autenticação, gestão de usuários e configurações foi concluída:
 
 ```text
 .
@@ -688,13 +704,15 @@ Manter o monólito modular atual, sem criar camadas vazias nem reescrever a apli
 `-- views/
 ```
 
-O acesso SQL dos três fluxos persistentes e o único serviço de aplicação atualmente justificado já foram extraídos. O próximo ciclo deve continuar incrementalmente, sem criar camadas vazias. Ordem recomendada:
+O acesso SQL dos três fluxos persistentes e o único serviço de aplicação atualmente justificado já foram extraídos. O próximo ciclo deve continuar incrementalmente, sem criar camadas vazias. Prioridades imediatas compatíveis com o novo plano:
 
-1. adicionar integração com banco isolado e controle de histórico para validar migrations automaticamente;
-2. ampliar os caminhos HTTP administrativos restantes;
-3. validar migrations automaticamente antes de ampliar mudanças de schema;
-4. reavaliar novos serviços somente quando regras futuras justificarem a camada;
-5. consolidar views e assets em mudanças posteriores.
+1. validar a fonte normalizada em banco isolado e reconciliar o histórico legado com autorização própria;
+2. planejar migrations compatíveis de empresas, vínculos e configuração por empresa;
+3. substituir o `MemoryStore` e fortalecer validação, rate limiting, erros e logging;
+4. retirar dependências externas de assets para suportar o perfil local offline;
+5. preservar as tabelas preliminares até existir plano de compatibilidade e dados;
+6. ampliar os caminhos HTTP administrativos restantes durante mudanças focadas;
+7. reavaliar novos serviços somente quando regras futuras justificarem a camada.
 
 A regeneração de sessão, a mudança de logout e a recuperação completa foram concluídas em alterações independentes. A migration foi aplicada ao banco configurado durante a implementação, mas permanece sem aplicação automática em outros ambientes.
 
@@ -722,6 +740,7 @@ Responsabilidades:
 
 - `README.md`: instalação, execução, configuração e estado resumido.
 - `PROJECT_ANALYSIS.md`: arquitetura, regras, riscos, dívida e decisões.
+- `docs/PLANO-DO-PROJETO.md`: visão de negócio, MVP, decisões, regras, arquitetura, fases e critérios de conclusão.
 - `.env.example`: contrato de configuração sem segredos.
 - testes: contratos executáveis que devem mudar apenas quando o comportamento mudar intencionalmente.
 
@@ -729,7 +748,8 @@ Automação futura pode verificar comandos, links, estrutura e cobertura mínima
 
 ## Informações ainda desconhecidas
 
-- Schema completo e dados reais do banco; somente os metadados de `usuarios` foram confirmados.
+- Dados reais, contagens e valores fixos do banco; somente metadados foram inspecionados.
+- Schema e versão de outros ambientes além do banco configurado.
 - Índices, constraints ou correções manuais existentes.
 - Se o bootstrap legado removido já foi executado em algum ambiente.
 - Versão oficial de Node.js em produção.
@@ -740,6 +760,7 @@ Automação futura pode verificar comandos, links, estrutura e cobertura mínima
 - Estratégia de logs e monitoramento externa.
 - Integrações mantidas fora do repositório.
 - Política oficial completa de cargos.
-- Requisitos futuros de clientes, O.S., chamados ou WMS.
+- Preços finais, contrato de suporte, licença e responsabilidade por backup.
+- Detalhes técnicos do instalador, atualização e rollback da edição local.
 
 Esses pontos precisam ser confirmados antes de decisões que dependam do ambiente real.

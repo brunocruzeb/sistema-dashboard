@@ -18,6 +18,8 @@ Essa decisão não transforma o conjunto atual de migrations em um provisionador
 
 A migration de recuperação foi aplicada manualmente ao ambiente inspecionado em 14 de julho de 2026, antes da existência de `schema_migrations`. Em 15 de julho, a inspeção confirmou as colunas e o índice esperados e o procedimento dedicado reconciliou o histórico sob autorização separada. O `status` posterior confirmou a migration como aplicada. O executor continua sem marcar migrations como aplicadas sem executar o SQL e não tenta adivinhar o estado do banco.
 
+A migration `20260715_002_cria_sessoes` cria a tabela persistente exigida pelo bootstrap. Após backup e autorização, ela foi aplicada pelo executor no ambiente configurado em 16 de julho de 2026; o `status` e os metadados confirmaram a tabela e suas cinco colunas. Em outros ambientes, deve seguir o procedimento normal de backup, autorização, `status`, `up` e validação; não deve ser adotada como se já estivesse aplicada.
+
 Para esse caso único existe `scripts/adopt-password-reset-migration.js`. Ele não recebe IDs arbitrários e não executa o `ALTER TABLE`: sob o mesmo lock exclusivo do executor, compara a migration com o checksum fixo conhecido, lê os metadados de `usuarios`, valida o histórico existente e somente então cria `schema_migrations`, se necessário, e registra a migration. Qualquer divergência interrompe a operação sem registrar o histórico.
 
 ## Convenção dos arquivos

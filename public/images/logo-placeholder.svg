@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 150" role="img" aria-labelledby="title description">
+  <title id="title">Logo padrão FD Técnicos</title>
+  <desc id="description">Símbolo azul com as letras FD</desc>
+  <rect width="150" height="150" rx="30" fill="#0f172a"/>
+  <path d="M30 38h58v17H50v16h33v17H50v31H30z" fill="#60a5fa"/>
+  <path d="M91 38h22c21 0 32 15 32 40s-11 41-32 41H91V99h20c9 0 14-7 14-21 0-13-5-20-14-20H91z" fill="#f8fafc"/>
+</svg>

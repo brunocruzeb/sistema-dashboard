@@ -14,6 +14,7 @@ const {
 } = require('../src/infrastructure/adocao-migration-recuperacao-senha');
 
 const RAIZ = path.resolve(__dirname, '..');
+const MIGRATION_SESSOES_ID = '20260715_002_cria_sessoes';
 
 async function aguardarBanco(socketPath, processo, logPath) {
     let ultimoErro;
@@ -107,6 +108,16 @@ async function listarColunas(conexao) {
     return linhas.map(linha => linha.column_name);
 }
 
+async function tabelaSessoesExiste(conexao) {
+    const [[{ total }]] = await conexao.query(`
+        SELECT COUNT(*) AS total
+          FROM information_schema.tables
+         WHERE table_schema = DATABASE()
+           AND table_name = 'sessoes'
+    `);
+    return Number(total) === 1;
+}
+
 test('valida migrations e adoção do histórico em MariaDB efêmero', { timeout: 60000 }, async t => {
     const banco = await iniciarBancoIsolado();
     t.after(() => encerrarBancoIsolado(banco));
@@ -169,20 +180,31 @@ test('valida migrations e adoção do histórico em MariaDB efêmero', { timeout
         executorB.aplicarPendentes()
     ]);
 
-    assert.deepEqual(resultados.flat(), [MIGRATION_ID]);
+    assert.deepEqual(resultados.flat(), [MIGRATION_ID, MIGRATION_SESSOES_ID]);
     assert.deepEqual(await listarColunas(conexaoA), [
         'id',
         'senha',
         'reset_token_hash',
         'reset_expires_at'
     ]);
+    assert.equal(await tabelaSessoesExiste(conexaoA), true);
 
     const estado = await executorA.obterEstado();
-    assert.equal(estado.length, 1);
+    assert.equal(estado.length, 2);
     assert.equal(estado[0].id, MIGRATION_ID);
     assert.equal(estado[0].aplicada, true);
+    assert.equal(estado[1].id, MIGRATION_SESSOES_ID);
+    assert.equal(estado[1].aplicada, true);
     assert.deepEqual(await executorA.aplicarPendentes(), []);
 
+    assert.deepEqual(await executorA.reverter(), [MIGRATION_SESSOES_ID]);
+    assert.equal(await tabelaSessoesExiste(conexaoA), false);
+    assert.deepEqual(await listarColunas(conexaoA), [
+        'id',
+        'senha',
+        'reset_token_hash',
+        'reset_expires_at'
+    ]);
     assert.deepEqual(await executorA.reverter(), [MIGRATION_ID]);
     assert.deepEqual(await listarColunas(conexaoA), ['id', 'senha']);
     assert.equal((await executorA.obterEstado())[0].aplicada, false);

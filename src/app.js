@@ -27,6 +27,7 @@ function criarApp({
     smtpConfigurado = false,
     enviarEmail = async () => false,
     sessionSecret,
+    sessionStore,
     emProducao = false,
     env = process.env,
     bcryptApi = bcrypt,
@@ -51,7 +52,7 @@ function criarApp({
     });
     app.use(express.static(path.join(raizProjeto, 'public')));
 
-    app.use(session({
+    const configuracaoSessao = {
         secret: sessionSecret,
         resave: false,
         saveUninitialized: false,
@@ -61,7 +62,9 @@ function criarApp({
             sameSite: 'lax',
             maxAge: 1000 * 60 * 60 * 24 * 7
         }
-    }));
+    };
+    if (sessionStore) configuracaoSessao.store = sessionStore;
+    app.use(session(configuracaoSessao));
 
     app.use(garantirCsrfToken);
     app.use(criarMiddlewareContextoViews(db));

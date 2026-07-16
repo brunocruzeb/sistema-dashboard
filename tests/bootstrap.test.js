@@ -3,7 +3,12 @@ const test = require('node:test');
 
 const { criarBootstrap } = require('../src/bootstrap');
 
-function criarDependencias({ erroConexao = null, erroServidor = null, erroPool = null } = {}) {
+function criarDependencias({
+    erroConexao = null,
+    erroServidor = null,
+    erroPool = null,
+    erroSessionStore = null
+} = {}) {
     const eventos = [];
     const sinais = new Map();
     const processApi = {
@@ -56,14 +61,26 @@ function criarDependencias({ erroConexao = null, erroServidor = null, erroPool =
             enviarEmail: async () => false
         };
     };
+    const sessionStore = {
+        async verificarEstrutura() {
+            eventos.push('verificar tabela de sessões');
+            if (erroSessionStore) throw erroSessionStore;
+        }
+    };
+    const criarArmazenamentoSessoes = opcoes => {
+        eventos.push(['criar armazenamento de sessões', opcoes]);
+        return sessionStore;
+    };
 
     return {
         criarApp,
+        criarArmazenamentoSessoes,
         criarServicoEmail,
         database,
         eventos,
         logger,
         processApi,
+        sessionStore,
         sinais
     };
 }
@@ -74,6 +91,7 @@ function instanciarBootstrap(dependencias, env = {}) {
         env: {
             NODE_ENV: 'test',
             SESSION_SECRET: 'segredo-do-bootstrap',
+            SESSION_STORE: 'mariadb',
             ...env
         },
         porta: 4321
@@ -86,19 +104,23 @@ test('bootstrap verifica o banco antes de criar a aplicação e abrir a porta', 
 
     await bootstrap.iniciarAplicacao();
 
-    assert.deepEqual(dependencias.eventos.slice(0, 5), [
+    assert.deepEqual(dependencias.eventos.slice(0, 7), [
         'verificar banco',
         'log ✅ Node.js conectado com sucesso ao MariaDB da Host!',
+        ['criar armazenamento de sessões', { db: dependencias.database.db }],
+        'verificar tabela de sessões',
         'criar email',
         ['criar app', {
             db: dependencias.database.db,
             smtpConfigurado: false,
-            enviarEmail: dependencias.eventos[3][1]?.enviarEmail,
+            enviarEmail: dependencias.eventos[5][1]?.enviarEmail,
             sessionSecret: 'segredo-do-bootstrap',
+            sessionStore: dependencias.sessionStore,
             emProducao: false,
             env: {
                 NODE_ENV: 'test',
-                SESSION_SECRET: 'segredo-do-bootstrap'
+                SESSION_SECRET: 'segredo-do-bootstrap',
+                SESSION_STORE: 'mariadb'
             }
         }],
         'listen 4321'
@@ -134,6 +156,22 @@ test('falha de conexão não cria app, não abre porta e encerra o pool', async 
         'encerrar banco'
     ]);
     assert.equal(dependencias.processApi.exitCode, 1);
+});
+
+test('falha na estrutura de sessões impede o listen e encerra o pool', async () => {
+    const dependencias = criarDependencias({ erroSessionStore: new Error('migration pendente') });
+    const bootstrap = instanciarBootstrap(dependencias);
+
+    const servidor = await bootstrap.executarAplicacao();
+
+    assert.equal(servidor, null);
+    assert.equal(dependencias.eventos.includes('criar email'), false);
+    assert.equal(dependencias.eventos.some(evento => String(evento).startsWith('listen')), false);
+    assert.deepEqual(dependencias.eventos.slice(-3), [
+        'verificar tabela de sessões',
+        'erro ❌ Não foi possível iniciar a aplicação.',
+        'encerrar banco'
+    ]);
 });
 
 test('falha ao fechar servidor ainda tenta encerrar o pool', async () => {

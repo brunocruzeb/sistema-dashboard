@@ -1,10 +1,12 @@
 const database = require('./infrastructure/database');
 const { criarApp } = require('./app');
+const { criarArmazenamentoSessoes } = require('./infrastructure/session-store');
 const { criarServicoEmail } = require('./services/email');
 
 function criarBootstrap({
     database,
     criarApp,
+    criarArmazenamentoSessoes,
     criarServicoEmail,
     env = process.env,
     processApi = process,
@@ -60,12 +62,19 @@ function criarBootstrap({
         await database.verificarConexao();
         logger.log('✅ Node.js conectado com sucesso ao MariaDB da Host!');
 
+        let sessionStore;
+        if (env.NODE_ENV === 'production' || env.SESSION_STORE === 'mariadb') {
+            sessionStore = criarArmazenamentoSessoes({ db: database.db });
+            await sessionStore.verificarEstrutura();
+        }
+
         const { smtpConfigurado, enviarEmail } = criarServicoEmail();
         const app = criarApp({
             db: database.db,
             smtpConfigurado,
             enviarEmail,
             sessionSecret: env.SESSION_SECRET,
+            sessionStore,
             emProducao: env.NODE_ENV === 'production',
             env
         });
@@ -104,6 +113,7 @@ function iniciarAplicacao() {
     const bootstrap = criarBootstrap({
         database,
         criarApp,
+        criarArmazenamentoSessoes,
         criarServicoEmail,
         env: process.env,
         processApi: process,

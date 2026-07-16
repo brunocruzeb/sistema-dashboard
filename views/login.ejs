@@ -1,21 +1,18 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login - <%= (empresa && empresa.nome_empresa) ? empresa.nome_empresa : 'FD Técnicos' %></title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="/css/style.css">
+    <%- include('partials/head', {
+        tituloDocumento: `Login - ${(empresa && empresa.nome_empresa) ? empresa.nome_empresa : 'FD Técnicos'}`
+    }) %>
 </head>
 <body class="auth-shell">
     <main class="auth-card">
         <header class="auth-brand">
             <img
-                src="<%= (typeof logoUrl !== 'undefined' && logoUrl) ? logoUrl : 'URL_PADRAO_AQUI' %>"
+                src="<%= (typeof logoUrl !== 'undefined' && logoUrl) ? logoUrl : '/images/logo-placeholder.svg' %>"
                 alt="Logo de <%= (typeof nomeEmpresa !== 'undefined') ? nomeEmpresa : 'FD Técnicos' %>"
                 class="auth-logo"
-                onerror="this.src='https://via.placeholder.com/150';"
+                onerror="this.onerror=null;this.src='/images/logo-placeholder.svg';"
             >
             <h1 class="auth-title"><%= (typeof nomeEmpresa !== 'undefined') ? nomeEmpresa : 'FD Técnicos' %></h1>
             <p class="auth-description">Entre com suas credenciais para acessar o painel.</p>

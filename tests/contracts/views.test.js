@@ -56,6 +56,15 @@ test('todas as views principais renderizam com o contrato atual de dados', async
     }
 });
 
+test('views usam head compartilhado e somente assets locais', async () => {
+    const html = await renderizar('login', { erro: null });
+
+    assert.match(html, /href="\/css\/tailwind\.css"/);
+    assert.match(html, /href="\/vendor\/fontawesome\/css\/all\.min\.css"/);
+    assert.match(html, /href="\/css\/style\.css"/);
+    assert.doesNotMatch(html, /cdn\.tailwindcss\.com|cdnjs\.cloudflare\.com|via\.placeholder\.com/);
+});
+
 test('formulários administrativos renderizam o token CSRF da sessão', async () => {
     const paginas = [
         await renderizar('configuracoes', { querySucesso: false }),

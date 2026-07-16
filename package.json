@@ -1,12 +1,23 @@
 {
+  "name": "sistema-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=24 <25",
+    "npm": ">=11 <12"
+  },
+  "packageManager": "npm@11.16.0",
   "scripts": {
     "start": "node src/server.js",
-    "check": "node --check src/server.js && node --check src/bootstrap.js && node --check src/infrastructure/database.js && node --check src/infrastructure/migrations.js && node --check src/infrastructure/adocao-migration-recuperacao-senha.js && node --check scripts/migrate.js && node --check scripts/adopt-password-reset-migration.js && node --check scripts/inspect-schema.js && node --test tests",
+    "build:css": "tailwindcss -i ./assets/css/tailwind.css -o ./public/css/tailwind.css --minify",
+    "build:vendor": "node scripts/copy-fontawesome.js",
+    "build:assets": "npm run build:css && npm run build:vendor",
+    "check": "node --check src/server.js && node --check src/bootstrap.js && node --check src/infrastructure/database.js && node --check src/infrastructure/session-store.js && node --check src/infrastructure/migrations.js && node --check src/infrastructure/adocao-migration-recuperacao-senha.js && node --check scripts/copy-fontawesome.js && node --check scripts/run-tests.js && node --check scripts/migrate.js && node --check scripts/adopt-password-reset-migration.js && node --check scripts/inspect-schema.js && node scripts/run-tests.js",
     "db:inspect": "node scripts/inspect-schema.js",
     "db:adopt-password-reset": "node scripts/adopt-password-reset-migration.js",
     "db:migrate": "node scripts/migrate.js",
-    "test": "node --test tests",
-    "test:db": "node --test tests-db"
+    "test": "node scripts/run-tests.js",
+    "test:db": "node scripts/run-tests.js tests-db"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
@@ -14,8 +25,17 @@
     "express": "^5.2.1",
     "express-session": "^1.19.0",
     "multer": "^2.2.0",
-    "mysql2": "^3.22.5",
+    "mysql2": "^3.23.0",
     "nodemailer": "^9.0.3",
-    "sharp": "^0.34.5"
+    "sharp": "^0.35.3"
+  },
+  "devDependencies": {
+    "@fortawesome/fontawesome-free": "^7.3.0",
+    "@tailwindcss/cli": "^4.3.2",
+    "tailwindcss": "^4.3.2"
+  },
+  "allowScripts": {
+    "@parcel/watcher@2.5.1": true,
+    "bcrypt@6.0.0": true
   }
 }

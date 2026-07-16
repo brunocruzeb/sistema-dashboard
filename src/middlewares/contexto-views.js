@@ -1,7 +1,7 @@
 function criarEmpresaPadrao() {
     return {
         nome_empresa: 'FD Técnicos',
-        logo_url: 'https://via.placeholder.com/150',
+        logo_url: '/images/logo-placeholder.svg',
         descricao: 'Sistemas'
     };
 }

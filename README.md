@@ -31,14 +31,14 @@ Os documentos de produto descrevem o destino planejado. Eles não significam que
 
 ## Tecnologias
 
-- Node.js e CommonJS.
+- Node.js 24 LTS e CommonJS.
 - Express 5 e EJS.
 - MariaDB/MySQL com `mysql2`.
-- `express-session`.
+- `express-session` com sessões persistidas no MariaDB.
 - bcrypt.
 - Nodemailer com Gmail.
 - Multer e Sharp para upload e processamento de logos.
-- Tailwind CSS e Font Awesome via CDN.
+- Tailwind CSS compilado e Font Awesome servidos localmente.
 - `node:test` para testes automatizados.
 
 ## Arquitetura atual
@@ -51,8 +51,9 @@ src/server.js
           |
           v
 src/bootstrap.js
-   |-- compõe banco, e-mail e aplicação
+   |-- compõe banco, sessões persistentes, e-mail e aplicação
    |-- verifica a conexão explicitamente
+   |-- valida a tabela de sessões em produção
    |-- abre a porta 3000
    `-- fecha servidor e pool em SIGINT/SIGTERM
           |
@@ -79,7 +80,8 @@ Importar `src/app.js` não inicia servidor nem carrega a infraestrutura de banco
 │   ├── app.js                       # Fábrica da aplicação Express
 │   ├── bootstrap.js                 # Inicialização e encerramento do processo
 │   ├── infrastructure/
-│   │   └── database.js              # Pool e ciclo explícito do banco
+│   │   ├── database.js              # Pool e ciclo explícito do banco
+│   │   └── session-store.js         # Store de sessões no MariaDB
 │   ├── middlewares/
 │   │   ├── autorizacao.js
 │   │   ├── contexto-views.js
@@ -111,8 +113,8 @@ Importar `src/app.js` não inicia servidor nem carrega a infraestrutura de banco
 
 ## Pré-requisitos
 
-- Node.js compatível com as dependências declaradas. A versão oficial do projeto ainda não foi fixada.
-- npm.
+- Node.js 24 LTS, fixado em `.nvmrc`, `.node-version` e `package.json`.
+- npm 11, fixado pelo campo `packageManager`.
 - MariaDB ou MySQL.
 - Credenciais próprias e de privilégio mínimo para o banco.
 - Conta SMTP própria, caso o envio de e-mail seja habilitado.
@@ -125,9 +127,10 @@ Para liberar acesso ao painel, convidar outro desenvolvedor, preparar o Visual S
 git clone https://github.com/brunocruzeb/sistema-dashboard.git
 cd sistema-dashboard
 npm install
+npm run build:assets
 ```
 
-As dependências usadas pela aplicação estão declaradas em `package.json` e resolvidas em `package-lock.json`.
+As dependências usadas pela aplicação estão declaradas em `package.json` e resolvidas em `package-lock.json`. O build gera o Tailwind usado pelas views e copia somente o CSS e as fontes necessárias do Font Awesome para `public/`.
 
 ## Configuração
 
@@ -144,6 +147,7 @@ DB_PASSWORD=
 DB_NAME=
 MIGRATIONS_ALLOW_DOWN=
 SESSION_SECRET=
+SESSION_STORE=
 SMTP_USER=
 SMTP_PASS=
 SMTP_FROM=
@@ -161,7 +165,7 @@ Não coloque credenciais reais no repositório, em documentação, testes ou log
 
 ## Banco de dados
 
-O runtime usa consultas parametrizadas nas tabelas `usuarios`, `cargos` e `configuracoes`.
+O runtime usa consultas parametrizadas nas tabelas `usuarios`, `cargos`, `configuracoes` e `sessoes`.
 
 `src/infrastructure/database.js` possui exports explícitos para o cliente, verificação e encerramento. `src/bootstrap.js` verifica a conexão antes de abrir a porta e encerra servidor e pool em `SIGINT` ou `SIGTERM`.
 
@@ -176,6 +180,8 @@ Antes de executar qualquer DDL ou migration:
 - confirme o ambiente;
 - compare com o schema vigente;
 - prepare rollback.
+
+A migration `20260715_002_cria_sessoes` cria a tabela exigida pelo store persistente. Ela foi aplicada e validada no ambiente configurado em 16 de julho de 2026. O bootstrap apenas valida sua presença e não executa DDL automaticamente; outros ambientes devem revisar e aplicar a migration explicitamente antes de iniciar em produção.
 
 ## Execução
 
@@ -201,7 +207,7 @@ pm2 start ecosystem.config.js --env production
 pm2 save
 ```
 
-O arquivo `ecosystem.config.js` carrega as variáveis do `.env`, sem versionar seus valores, e mantém uma única instância em modo `fork` porque o armazenamento de sessão atual é local ao processo. Em produção, o cookie de sessão é seguro e exige acesso por HTTPS.
+O arquivo `ecosystem.config.js` carrega as variáveis do `.env`, sem versionar seus valores, e mantém a topologia atual de uma instância em modo `fork`. As sessões ficam no MariaDB e, em produção, o cookie seguro exige acesso por HTTPS.
 
 ## Rotas principais
 
@@ -244,7 +250,7 @@ npm run test:db
 
 Estado da suíte em 15 de julho de 2026:
 
-- 135 testes aprovados na suíte padrão;
+- 140 testes aprovados na suíte padrão;
 - 6 testes aprovados na integração com MariaDB efêmero;
 - caracterização das 18 rotas;
 - renderização e contratos essenciais das views;
@@ -270,13 +276,13 @@ Ainda falta ampliar os testes HTTP aos caminhos administrativos restantes. O tes
 
 - A estrutura de `usuarios` foi confirmada e a migration de recuperação foi aplicada e verificada no banco configurado durante esta implementação, em 14 de julho de 2026. Outros ambientes ainda precisam aplicá-la explicitamente.
 - O executor de migrations é deliberadamente administrativo e manual. O reconciliador exclusivo adotou no banco configurado o histórico da migration de recuperação já aplicada, e o `status` final confirmou o registro. A fonte normalizada não possui dados e o provisionamento ainda depende da estratégia de registros fixos.
-- A sessão ainda usa o `MemoryStore` padrão.
+- Em produção, o bootstrap usa um store MariaDB próprio e valida a tabela `sessoes` antes de abrir a porta. Desenvolvimento usa o store somente quando `SESSION_STORE=mariadb`; instâncias isoladas de teste podem continuar sem store externo.
 - O login regenera o identificador da sessão após validar credenciais, cargo e status, sem preservar dados da sessão anterior.
 - O logout usa POST com token CSRF e destrói a sessão antes de redirecionar ao login.
 - Operações públicas de login, cadastro e recuperação não possuem CSRF ou rate limiting.
 - O redirecionamento de alteração de cargo ainda aceita o header `Referer`.
 - Listagens não possuem paginação.
-- O CSS próprio é servido localmente, mas as views ainda dependem de Tailwind, Font Awesome e placeholder por URLs externas.
+- Tailwind, Font Awesome e o placeholder da logo são servidos localmente; o `head` comum está centralizado em `views/partials/head.ejs`.
 - O estado atual possui um baseline inicial auditado para revisão e rollback.
 
 ## Refatoração incremental
@@ -306,20 +312,23 @@ Já concluído:
 21. extração do SQL de configurações para `src/modules/configuracoes/repository.js`, preservando a atualização otimista e as compensações de logo;
 22. extração das regras transacionais de alteração de cargo para `src/modules/gestao-usuarios/service.js`, sem dependência de HTTP;
 23. testes HTTP isolados de aprovação administrativa e configurações com formulário e multipart;
-24. recuperação completa de senha com token seguro, expiração, consumo único e migration reversível.
-25. executor explícito de migrations com checksum, histórico, lock, rollback controlado e teste em MariaDB efêmero.
-26. reconciliador dedicado e idempotente da migration de recuperação já aplicada, com validação exata do schema e checksum sob lock.
+24. recuperação completa de senha com token seguro, expiração, consumo único e migration reversível;
+25. executor explícito de migrations com checksum, histórico, lock, rollback controlado e teste em MariaDB efêmero;
+26. reconciliador dedicado e idempotente da migration de recuperação já aplicada, com validação exata do schema e checksum sob lock;
+27. runtime fixado em Node 24 e manifesto reprodutível, com `mysql2` e `sharp` atualizados;
+28. store persistente de sessão no MariaDB, protegido por migration explícita;
+29. assets de interface internalizados e `head` EJS centralizado.
 
 Próximas etapas recomendadas:
 
 1. concluir as decisões comerciais e operacionais pendentes da Fase 0;
 2. iniciar a fundação técnica da Fase 1 e preparar os perfis local e online sem duplicar a base de código;
-3. substituir o armazenamento de sessão em memória e fortalecer a segurança dos fluxos públicos;
+3. fortalecer a segurança dos fluxos públicos;
 4. iniciar empresa, vínculos e isolamento multiempresa antes dos módulos operacionais.
 
 O roteiro completo e os critérios de saída de cada fase estão no [Plano do projeto](docs/PLANO-DO-PROJETO.md).
 
-A substituição do `MemoryStore` em produção permanece uma tarefa operacional crítica separada, pois depende da configuração e possivelmente de infraestrutura e dependência próprias.
+A aplicação da migration de sessões permanece uma etapa operacional explícita e bloqueante para novos ambientes; o ambiente configurado já foi atualizado.
 
 ## Manutenção da documentação
 

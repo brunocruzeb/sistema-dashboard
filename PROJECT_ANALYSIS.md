@@ -2,7 +2,7 @@
 
 ## Finalidade deste documento
 
-Este documento registra o estado técnico do projeto em 14 de julho de 2026, após a modularização incremental dos principais fluxos. Ele deve ser atualizado quando uma mudança alterar arquitetura, contratos, riscos, configuração ou operação.
+Este documento registra o estado técnico do projeto iniciado em 14 de julho de 2026 e atualizado em 16 de julho de 2026 após a modernização do runtime, das sessões e dos assets. Ele deve ser atualizado quando uma mudança alterar arquitetura, contratos, riscos, configuração ou operação.
 
 A análise foi produzida pela leitura do repositório, por testes locais isolados e por consultas autorizadas dos metadados do schema. Nenhum registro de negócio foi lido ou alterado; a única escrita posterior foi a criação do histórico e o registro autorizado da migration já refletida no schema. O servidor de produção não foi iniciado, nenhum e-mail real foi enviado e o bootstrap legado de schema e administrador não foi executado. Informações ainda dependentes de dados ou de outros ambientes são apresentadas como incertezas.
 
@@ -36,7 +36,7 @@ O projeto continua sendo um monólito, agora organizado por fluxos verticais:
 - middlewares de segurança e contexto foram extraídos;
 - e-mail e fluxo de logos foram isolados;
 - a aplicação aceita dependências falsas em testes;
-- existem 135 testes automatizados aprovados na suíte padrão e seis testes aprovados na integração com MariaDB efêmero.
+- existem 140 testes automatizados aprovados na suíte padrão e seis testes aprovados na integração com MariaDB efêmero.
 
 O estado atual integra o primeiro baseline auditado do branch `main`, permitindo revisão e rollback das próximas mudanças incrementais.
 
@@ -91,8 +91,9 @@ src/server.js
           v
 src/bootstrap.js
    |-- valida SESSION_SECRET
-   |-- compõe database, e-mail e aplicação
+   |-- compõe database, store MariaDB, e-mail e aplicação
    |-- verifica a conexão explicitamente
+   |-- valida a tabela de sessões quando o store MariaDB é exigido
    |-- chama criarApp(...)
    |-- app.listen(3000)
    `-- fecha servidor e pool em SIGINT/SIGTERM
@@ -103,7 +104,7 @@ src/app.js
    |-- parser de formulário
    |-- header X-Content-Type-Options
    |-- arquivos estáticos
-   |-- express-session
+   |-- express-session com store MariaDB injetado em produção
    |-- middlewares globais
    |-- compõe módulos de rotas
    `-- middleware de erro
@@ -147,7 +148,7 @@ Essa fronteira permite criar a aplicação em testes sem banco, rede ou porta ab
 
 ### Fluxo de inicialização
 
-`src/server.js` apenas chama a inicialização exportada por `src/bootstrap.js`. O bootstrap valida a sessão e usa os exports explícitos de `src/infrastructure/database.js`; o cliente padrão é criado de forma lazy, a conexão é verificada e somente então a aplicação é montada e a porta 3000 é aberta. Falhas de verificação impedem o `listen()` e tentam encerrar o pool.
+`src/server.js` apenas chama a inicialização exportada por `src/bootstrap.js`. O bootstrap valida a configuração de sessão e usa os exports explícitos de `src/infrastructure/database.js`; o cliente padrão é criado de forma lazy, a conexão é verificada e, em produção ou com `SESSION_STORE=mariadb`, a tabela persistente também é validada antes da montagem da aplicação e da abertura da porta 3000. Falhas de verificação impedem o `listen()` e tentam encerrar o pool.
 
 Após iniciar, o bootstrap trata `SIGINT` e `SIGTERM`, fecha primeiro o servidor HTTP e depois o pool. Se o fechamento do servidor falhar, o encerramento do pool ainda é tentado.
 
@@ -285,7 +286,7 @@ A avaliação não identificou benefício atual em criar serviços para autentic
 - `gestao-ativos.ejs`: alteração de cargo.
 - partials: sidebar, tabs, tabs de gestão e header.
 
-`public/css/style.css` existe e é servido em `/css/style.css`. As views ainda carregam Tailwind, Font Awesome e placeholder por URLs externas, portanto o frontend ainda não é totalmente independente de internet.
+`public/css/style.css` e o Tailwind compilado são servidos localmente. Font Awesome e o placeholder da logo também foram internalizados, e as nove views principais reutilizam `views/partials/head.ejs`.
 
 ## Dependências
 
@@ -300,6 +301,10 @@ Dependências diretas declaradas e instaladas:
 - `multer`;
 - `sharp`.
 
+O manifesto fixa Node 24 e npm 11, contém metadados de pacote privado e é acompanhado por `.nvmrc` e `.node-version`. `mysql2` está na linha 3.23 e `sharp` na linha 0.35.
+
+Em 16 de julho de 2026, a VPS configurada foi atualizada de Node 20.20.2 para Node 24.18.0 pelo repositório NodeSource já adotado. O processo e o daemon PM2 foram confirmados no novo runtime, com `NODE_ENV=production`; o serviço systemd do PM2 permanece ativo e habilitado.
+
 Todas as dependências usadas pelo runtime constam no manifesto e no lockfile.
 
 Módulos nativos relevantes:
@@ -309,7 +314,7 @@ Módulos nativos relevantes:
 - `fs/promises`;
 - módulos `node:*` usados nos testes.
 
-O frontend ainda depende de Tailwind, Font Awesome e placeholder por URLs externas. Não existe pipeline local de assets.
+O frontend possui pipeline local de assets: Tailwind é compilado a partir de `assets/css/tailwind.css`, e o script dedicado copia somente o CSS e as fontes do Font Awesome para `public/vendor`.
 
 ## Rotas existentes
 
@@ -433,6 +438,8 @@ O projeto não possui seeds nem criação automática de administrador. O execut
 
 Em 15 de julho de 2026, a inspeção completa de metadados confirmou oito tabelas de aplicação: `cargos`, `usuarios`, `configuracoes`, `clientes`, `ordens_servico`, `os_anexos`, `os_servicos` e `password_resets`. A reconciliação acrescentou somente a nona tabela administrativa, `schema_migrations`. As cinco estruturas preliminares ou legadas não são consumidas pelo runtime atual e não representam módulos implementados. O inventário e as divergências em relação ao plano estão em `docs/SCHEMA-ATUAL.md`.
 
+A migration `20260715_002_cria_sessoes` define a tabela `sessoes` e seu rollback. Após backup e autorização, ela foi aplicada e validada no banco configurado em 16 de julho de 2026. O bootstrap valida a presença da tabela antes de abrir a porta em produção; aplicação em outros ambientes e qualquer rollback continuam dependendo de backup, confirmação do alvo e autorização explícita.
+
 ## Sessões e segurança
 
 ### Controles existentes
@@ -443,6 +450,7 @@ Em 15 de julho de 2026, a inspeção completa de metadados confirmou oito tabela
 - `sameSite: 'lax'`.
 - cookie `secure` em produção com `trust proxy = 1`.
 - duração de sete dias.
+- persistência de sessões no MariaDB em produção, ou em desenvolvimento com `SESSION_STORE=mariadb`.
 - bloqueio de usuários pendentes e inativos.
 - regeneração do identificador após login válido.
 - autorização administrativa no backend.
@@ -453,7 +461,6 @@ Em 15 de julho de 2026, a inspeção completa de metadados confirmou oito tabela
 
 ### Riscos restantes
 
-- `MemoryStore` não é adequado para produção ou múltiplas instâncias.
 - Login, cadastro e recuperação não possuem rate limiting.
 - Operações públicas mutáveis não possuem CSRF.
 - Recuperação permite enumeração de e-mail.
@@ -461,7 +468,7 @@ Em 15 de julho de 2026, a inspeção completa de metadados confirmou oito tabela
 - Não há Helmet, CSP completa ou política de URLs externas.
 - Não há auditoria de ações administrativas.
 - Validação server-side é parcial.
-- Não há store persistente, revogação centralizada ou rotação documentada de sessão.
+- Não há rotação documentada do segredo de sessão; a limpeza de registros expirados ainda precisa de rotina operacional periódica.
 
 Não foram encontrados segredos reais hardcoded no código atual. Isso não comprova que credenciais antigas nunca foram expostas fora do estado disponível; qualquer histórico externo deve ser avaliado separadamente.
 
@@ -537,7 +544,7 @@ Limitações dos testes:
 
 - a cobertura HTTP inclui autenticação, sessão, logout, autorização, aprovação administrativa e caminhos centrais de configurações;
 - recusa, listagens e outros erros administrativos ainda são exercitados principalmente em testes isolados;
-- os testes HTTP usam banco falso e `MemoryStore`, não banco ou session store isolados de produção;
+- os testes HTTP usam banco falso e store isolado em memória; o store MariaDB possui contrato unitário e sua migration é exercitada apenas na integração efêmera;
 - o fixture de banco representa somente o mínimo anterior à primeira migration, não o schema inicial completo;
 - a integração depende dos binários locais `mariadbd` e `mariadb-install-db`;
 - não medem concorrência, carga ou comportamento de produção.
@@ -550,16 +557,13 @@ Limitações dos testes:
 - Configurações são consultadas em toda requisição que alcança o middleware.
 - Cargo e status são consultados em toda requisição autenticada.
 - Regras de visibilidade permanecem parcialmente duplicadas nas views.
-- Existe executor e uma fonte normalizada do schema, mas ainda falta adotar no histórico a migration já aplicada e definir os dados iniciais indispensáveis.
+- Existe executor e uma fonte normalizada do schema; ainda falta definir os dados iniciais indispensáveis. A migration de sessões já foi aplicada no ambiente configurado.
 
 ## Duplicação e problemas visuais
 
-- Páginas públicas repetem documento HTML, CDNs, card e campos.
+- Páginas públicas ainda repetem o shell, card e campos, embora o `head` tenha sido centralizado.
 - JavaScript de exibição de senha está repetido.
-- Páginas administrativas repetem shell, header e carregamento de assets.
-- `gestao-ativos.ejs` carrega Tailwind duas vezes.
-- Font Awesome usa versões diferentes entre páginas.
-- `gestao-tabs.ejs` contém `doctype`, `html` e `head` apesar de ser incluído como partial.
+- Páginas administrativas ainda repetem parte do shell; o carregamento de assets foi centralizado.
 - `dashboard.ejs` sobrescreve título recebido e contém texto inconsistente.
 - Abas e sidebar incluem destinos sem implementação.
 
@@ -574,8 +578,7 @@ Esses itens devem ser tratados depois que os contratos das rotas principais esti
 - listagens sem paginação;
 - fila ilimitada no pool;
 - ausência de timeouts explícitos;
-- sessão em memória;
-- dependência de CDNs;
+- limpeza de sessões expiradas ainda sem agendamento automático;
 - ausência de métricas e tracing.
 
 O impacto real não pode ser quantificado sem volume, planos de execução, métricas e testes de carga.
@@ -621,11 +624,15 @@ Arquivos `service.js` devem existir somente para regras coesas que se beneficiem
 
 ### `src/bootstrap.js`
 
-Compõe infraestrutura, e-mail e aplicação; verifica o banco antes de abrir a porta e coordena o encerramento do servidor e do pool em `SIGINT` e `SIGTERM`.
+Compõe infraestrutura, store de sessões, e-mail e aplicação; verifica o banco e a tabela `sessoes` antes de abrir a porta e coordena o encerramento do servidor e do pool em `SIGINT` e `SIGTERM`.
 
 ### `src/infrastructure/database.js`
 
 Configura o pool de forma lazy e expõe criação, verificação e encerramento explícitos. Não deve conter DDL, seeds ou criação de contas.
+
+### `src/infrastructure/session-store.js`
+
+Implementa o contrato do `express-session` sobre SQL parametrizado no MariaDB. A estrutura é criada somente pela migration versionada; o store não executa DDL.
 
 ### Middlewares de segurança
 
@@ -644,14 +651,14 @@ Botões e formulários não substituem autorização do backend. Campos CSRF dev
 ### Crítica
 
 1. Definir dados iniciais e compatibilidade das tabelas preliminares sem depender de produção.
-2. Substituir `MemoryStore` em produção.
+2. Garantir que novos ambientes apliquem a migration de sessões antes do deploy.
 
 ### Alta
 
 1. Adicionar validação estruturada e rate limiting.
 2. Restringir redirects a destinos internos.
 3. Criar tratamento de erros e logging consistentes.
-4. Retirar dependências externas de assets antes do perfil local offline.
+4. Definir uma rotina operacional de limpeza das sessões expiradas.
 
 ### Média
 
@@ -710,15 +717,15 @@ O acesso SQL dos três fluxos persistentes e o único serviço de aplicação at
 1. concluir as decisões comerciais e operacionais pendentes para encerrar formalmente a Fase 0;
 2. iniciar a fundação técnica da Fase 1 que não dependa dessas decisões;
 3. planejar migrations compatíveis de empresas, vínculos e configuração por empresa;
-4. substituir o `MemoryStore` e fortalecer validação, rate limiting, erros e logging;
-5. retirar dependências externas de assets para suportar o perfil local offline;
+4. fortalecer validação, rate limiting, erros e logging;
+5. manter a aplicação autorizada da migration de sessões como pré-requisito de novos ambientes;
 6. preservar as tabelas preliminares até existir plano de compatibilidade e dados;
 7. ampliar os caminhos HTTP administrativos restantes durante mudanças focadas;
 8. reavaliar novos serviços somente quando regras futuras justificarem a camada.
 
 A regeneração de sessão, a mudança de logout e a recuperação completa foram concluídas em alterações independentes. A migration foi aplicada ao banco configurado durante a implementação e seu histórico foi adotado pelo procedimento dedicado. Outros ambientes continuam dependendo da aplicação explícita da migration ou de reconciliação própria quando comprovadamente estiverem no mesmo estado legado.
 
-A substituição do `MemoryStore` em produção continua sendo uma prioridade operacional crítica separada, pois exige configuração e pode exigir infraestrutura e dependência próprias.
+A migration de sessões está aplicada no banco configurado; continua sendo pré-requisito operacional em qualquer novo ambiente.
 
 ## Como trabalhar sem quebrar funcionalidades
 

@@ -18,7 +18,7 @@ O cargo de administrador deve ser concedido somente a quem realmente precisa adm
 ### O que instalar
 
 - [Git for Windows](https://git-scm.com/download/win);
-- [Node.js 20](https://nodejs.org/);
+- [Node.js 24 LTS](https://nodejs.org/);
 - [Visual Studio Code](https://code.visualstudio.com/).
 
 O repositório é público, portanto qualquer pessoa pode visualizar e clonar o projeto sem senha. Para contribuir, o proprietário deve adicionar a conta GitHub do desenvolvedor em **Settings > Collaborators > Add people**. O desenvolvedor deve aceitar o convite e trabalhar com a própria conta, em uma branch separada; não é necessário acessar a VPS nem compartilhar credenciais.
@@ -32,9 +32,10 @@ git clone https://github.com/brunocruzeb/sistema-dashboard.git
 cd sistema-dashboard
 code .
 npm ci
+npm run build:assets
 ```
 
-O `npm ci` instala exatamente as dependências registradas no `package-lock.json`. Se o comando `code .` não funcionar, abra a pasta `sistema-dashboard` usando **File > Open Folder** no Visual Studio Code.
+O `npm ci` instala exatamente as dependências registradas no `package-lock.json`, e `npm run build:assets` recompila Tailwind e copia os arquivos locais do Font Awesome. Se o comando `code .` não funcionar, abra a pasta `sistema-dashboard` usando **File > Open Folder** no Visual Studio Code.
 
 Configure seu nome e o e-mail usado no GitHub. Isso precisa ser feito apenas uma vez no computador:
 
@@ -130,10 +131,13 @@ Enviar um commit para a `main` atualiza o GitHub, mas ainda não atualiza automa
 cd ~/sistema-dashboard
 git pull --ff-only origin main
 npm ci
+npm run build:assets
 npm run check
-pm2 restart ecosystem.config.js --update-env
+pm2 restart ecosystem.config.js --env production --update-env
 pm2 save
 ```
+
+Antes do primeiro restart em um novo ambiente, o responsável deve revisar e aplicar, com backup e autorização explícita, a migration `20260715_002_cria_sessoes`. O ambiente configurado foi atualizado em 16 de julho de 2026; o bootstrap não cria a tabela automaticamente e recusa iniciar em produção enquanto ela estiver ausente.
 
 O desenvolvedor não precisa receber acesso `root` à VPS para realizar o fluxo normal de código. Se algum dia o acesso direto for realmente necessário, crie um usuário individual com permissões mínimas e use o plugin **Remote - SSH** do Visual Studio Code; nunca compartilhe o usuário `root`.
 

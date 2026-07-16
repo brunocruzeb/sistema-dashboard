@@ -95,10 +95,10 @@ test('usa os valores padrão quando não existe configuração cadastrada', asyn
 
     assert.deepEqual(res.locals.empresa, {
         nome_empresa: 'FD Técnicos',
-        logo_url: 'https://via.placeholder.com/150',
+        logo_url: '/images/logo-placeholder.svg',
         descricao: 'Sistemas'
     });
-    assert.equal(res.locals.logoUrl, 'https://via.placeholder.com/150');
+    assert.equal(res.locals.logoUrl, '/images/logo-placeholder.svg');
     assert.equal(res.locals.nomeEmpresa, 'FD Técnicos');
     assert.equal(res.locals.descricao, 'Sistemas');
 });
